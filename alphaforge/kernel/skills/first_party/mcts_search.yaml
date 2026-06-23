@@ -1,0 +1,22 @@
+name: mcts_search
+version: 1.0.0
+kind: workflow
+owner: first-party
+description: PUCT 蒙特卡洛树搜索内层：增量构造组合链 + 反思器先验 + 超体积混合价值，封闭段仅评一次
+triggers: { intents: [树搜索, mcts, grpo_mcts], preconditions: [基因子 _z 列已就绪] }
+inputs:
+  - { name: max_rounds, type: int, default: 20 }
+  - { name: mcts_c_puct, type: float, default: 1.4 }
+  - { name: mcts_max_combo, type: int, default: 5 }
+outputs: [pareto_front, trajectory, sealed_results]
+caliber: { ref: caliber@2.1, ic_method: "RankIC; Newey-West HAC", sealed_protocol: physical_split }
+guardrails:
+  data_segments: [research]
+  touches_sealed: controlled
+  trial_budget: { source: mcts, planned: 8 }
+  pit_required: true
+  no_lookahead: true
+  data_gap_policy: annotate
+required_data: { columns: [close_adj, buy_ok, sell_ok, is_tradable, session_bucket] }
+required_mcp: []
+calls_skills: []

@@ -1,0 +1,24 @@
+name: group_search
+version: 1.2.0
+kind: workflow
+owner: first-party
+description: GRPO×NSGA-II 群体组合搜索：多视角并行 + 多目标 Pareto + 反思 loop，封闭段仅评一次
+triggers: { intents: [找组合, group search, 组合构建], preconditions: [基因子 _z 列已就绪] }
+inputs:
+  - { name: max_rounds, type: int, default: 20 }
+  - { name: per_lens, type: int, default: 3 }
+  - { name: n_lenses, type: int, default: 6 }
+  - { name: search_mode, type: str, default: grpo }
+  - { name: reward_mode, type: str, default: multi }
+outputs: [pareto_front, trajectory, sealed_results]
+caliber: { ref: caliber@2.1, ic_method: "RankIC; Newey-West HAC", sealed_protocol: physical_split }
+guardrails:
+  data_segments: [research]
+  touches_sealed: controlled
+  trial_budget: { source: group_search, planned: 8 }
+  pit_required: true
+  no_lookahead: true
+  data_gap_policy: annotate
+required_data: { columns: [close_adj, buy_ok, sell_ok, is_tradable, session_bucket] }
+required_mcp: []
+calls_skills: [mcts_search]

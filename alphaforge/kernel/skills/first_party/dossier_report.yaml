@@ -1,0 +1,19 @@
+name: dossier_report
+version: 1.0.0
+kind: tool-bundle
+owner: first-party
+description: 尽调报告聚合：纯只读拼装既有产物为单一 dossier（零重算、读已封闭结果、不调 counter）
+triggers: { intents: [尽调, dossier, 报告], preconditions: [已有门控 / 显著性 / 归因等产物] }
+inputs: []
+outputs: [dossier]
+caliber: { ref: caliber@2.1, ic_method: "聚合既有产物（不重算）", sealed_protocol: read_only }
+guardrails:
+  data_segments: [research]
+  touches_sealed: never
+  trial_budget: null
+  pit_required: true
+  no_lookahead: true
+  data_gap_policy: annotate
+required_data: { kinds: [manifest, data_quality, governance, significance, alpha_beta, scorecard] }
+required_mcp: []
+calls_skills: []

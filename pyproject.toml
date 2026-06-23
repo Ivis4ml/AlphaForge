@@ -1,0 +1,86 @@
+[project]
+name = "alphaforge"
+version = "0.1.0"
+description = "AlphaForge · Trading Codex Plus：面向美股与期权的 agentic 因子研究平台。市场无关 core + 可插拔 market 适配 + providers 供数 + kernel 运行时（自主 loop engineer / 治理护栏 / Skills / MCP）。"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy>=1.26",
+    "pandas>=2.1",
+    "scipy>=1.11",
+    "pyarrow>=14",
+    "requests>=2.31",
+]
+
+[project.optional-dependencies]
+crawler = ["playwright>=1.40", "beautifulsoup4>=4.12"]
+dev = ["pytest>=7.4", "ruff>=0.5", "import-linter>=2.0"]
+
+[project.scripts]
+alphaforge = "alphaforge.apps.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["alphaforge*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+norecursedirs = ["apps/gui", ".cache", "runs", "node_modules", ".llm_cache"]
+markers = [
+    "slow: 端到端慢测试（全链路 pipeline）",
+]
+filterwarnings = [
+    "ignore::scipy.stats.ConstantInputWarning",
+    "ignore::RuntimeWarning",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+# ---------------------------------------------------------------------------
+# 架构铁律：core/ 永不依赖任何上层（kernel / providers / market），
+# 也不得引入 LLM / 网络 / MCP / subprocess 副作用。由 import-linter 机械验证。
+# 运行：lint-imports --config pyproject.toml
+# ---------------------------------------------------------------------------
+[tool.importlinter]
+root_package = "alphaforge"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "core 不依赖任何上层或副作用层"
+type = "forbidden"
+source_modules = ["alphaforge.core"]
+forbidden_modules = [
+    "alphaforge.kernel",
+    "alphaforge.providers",
+    "alphaforge.market",
+    "alphaforge.options",
+    "alphaforge.apps",
+    "subprocess",
+    "requests",
+    "socket",
+]
+
+[[tool.importlinter.contracts]]
+name = "market 只依赖 core"
+type = "forbidden"
+source_modules = ["alphaforge.market"]
+forbidden_modules = [
+    "alphaforge.kernel",
+    "alphaforge.providers",
+    "alphaforge.apps",
+]
+
+[[tool.importlinter.contracts]]
+name = "options 只依赖 core + market"
+type = "forbidden"
+source_modules = ["alphaforge.options"]
+forbidden_modules = [
+    "alphaforge.kernel",
+    "alphaforge.providers",
+    "alphaforge.apps",
+]

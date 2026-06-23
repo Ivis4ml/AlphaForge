@@ -1,0 +1,24 @@
+name: market_neutral_replay
+version: 1.0.0
+kind: tool-bundle
+owner: first-party
+description: 市场中性回放：等权 / rank / score 三方案并列对比，毛净双口径 + 换手惩罚（多空对称）
+triggers: { intents: [回放, replay, 市场中性, portfolio compare], preconditions: [因子列在面板内] }
+inputs:
+  - { name: factor_col, type: str, default: "" }
+  - { name: buy_time, type: str, default: "" }
+  - { name: sell_time, type: str, default: "" }
+  - { name: top_quantile, type: float, default: 0.10 }
+  - { name: direction, type: int, default: 1 }
+outputs: [comparison, by_scheme]
+caliber: { ref: caliber@2.1, ic_method: "净收益（rank/score 加权）", sealed_protocol: none }
+guardrails:
+  data_segments: [research]
+  touches_sealed: never
+  trial_budget: null
+  pit_required: true
+  no_lookahead: true
+  data_gap_policy: annotate
+required_data: { columns: [close_adj, buy_ok, sell_ok, is_tradable, next_map] }
+required_mcp: []
+calls_skills: []

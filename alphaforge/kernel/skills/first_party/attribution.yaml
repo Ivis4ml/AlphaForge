@@ -1,0 +1,21 @@
+name: attribution
+version: 1.0.0
+kind: tool-bundle
+owner: first-party
+description: alpha/beta 归因：组合净日收益对基准回归，诊断 alpha 是否仅为 beta 杠杆
+triggers: { intents: [归因, attribution, alpha beta], preconditions: [组合净日收益与基准日收益已切段] }
+inputs:
+  - { name: segment, type: str, default: research }
+  - { name: min_days, type: int, default: 30 }
+outputs: [alpha_beta]
+caliber: { ref: caliber@2.1, ic_method: "HAC OLS（组合净收益对基准）", sealed_protocol: none }
+guardrails:
+  data_segments: [research]
+  touches_sealed: never
+  trial_budget: null
+  pit_required: true
+  no_lookahead: true
+  data_gap_policy: annotate
+required_data: { kinds: [port_daily_net, bench_daily] }
+required_mcp: []
+calls_skills: []

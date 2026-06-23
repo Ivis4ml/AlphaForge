@@ -1,0 +1,23 @@
+name: significance_test
+version: 1.0.0
+kind: tool-bundle
+owner: first-party
+description: 单因子显著性：RankIC 的 Newey-West HAC 检验 + Fama-MacBeth 截面回归
+triggers: { intents: [显著性, significance, t 检验], preconditions: [买点截面 + 次日收益已合并] }
+inputs:
+  - { name: factor_col, type: str, default: "" }
+  - { name: ret_col, type: str, default: fwd_ret }
+  - { name: buy_time, type: str, default: "" }
+  - { name: sell_time, type: str, default: "" }
+outputs: [significance]
+caliber: { ref: caliber@2.1, ic_method: "RankIC; Newey-West HAC; Fama-MacBeth", sealed_protocol: none }
+guardrails:
+  data_segments: [research]
+  touches_sealed: never
+  trial_budget: null
+  pit_required: true
+  no_lookahead: true
+  data_gap_policy: annotate
+required_data: { columns: [trade_date] }
+required_mcp: []
+calls_skills: []

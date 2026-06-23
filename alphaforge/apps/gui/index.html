@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AlphaForge · Trading Codex Plus</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="layout">
+    <header class="brand">
+      <div>
+        <div class="logo">AlphaForge</div>
+        <div class="title">Trading Codex <span class="plus">Plus</span></div>
+      </div>
+      <div class="badges" id="brand-badges">
+        <span class="tag">connecting&hellip;</span>
+      </div>
+      <button class="themetoggle" id="theme-toggle" title="切换明暗主题">明 / 暗</button>
+    </header>
+
+    <nav class="side" id="side-nav">
+      <div class="grp">研究</div>
+      <a href="#/dashboard" data-route="dashboard"><span class="ic">&#9632;</span> Dashboard</a>
+      <a href="#/sentiment" data-route="sentiment"><span class="ic">&#9650;</span> Sentiment &amp; Fear-Greed</a>
+      <div class="grp">平台</div>
+      <a href="#/skills" data-route="skills"><span class="ic">&#9670;</span> Skills</a>
+      <a href="#/toolkit" data-route="toolkit"><span class="ic">&#9881;</span> Toolkit &amp; Caliber</a>
+    </nav>
+
+    <main id="view">
+      <div class="empty"><span class="spinner"></span> 加载中&hellip;</div>
+    </main>
+
+    <footer class="statusbar" id="statusbar">
+      <span class="dot" id="sb-dot"></span>
+      <span id="sb-status">初始化&hellip;</span>
+      <span class="sb-right" id="sb-right"></span>
+    </footer>
+  </div>
+  <script src="app.js"></script>
+</body>
+</html>

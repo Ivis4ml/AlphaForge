@@ -1,0 +1,88 @@
+# AlphaForge 运行配置（美股 + 期权研究平台）。
+# 口径版本写入每个 run 的 manifest；缓存键前缀 = market_id + caliber_version。
+# 引用：docs/migration.html（迁移计划，可评审稿）。
+
+caliber_version = "v0.1-us-1min-standin"
+reference_doc = "docs/migration.html"
+neutralize = true                # 因子对风格（size / liquidity 代理）中性化
+neutralize_beta = false          # 生产口径：追加对基准 beta 的剥离
+
+[run]
+seed = 20260618
+
+[data]
+root = "data"                    # 合成 / 缓存数据根（相对项目根）
+minute_dir = "minute"
+daily_dir = "daily"
+cache_dir = ".cache/panel"
+resolution = "1min"              # 美股目标分辨率
+synthetic = true                 # 无真实供应商时用合成 US 数据，保证可离线端到端运行
+synthetic_seed = 20260618
+
+[market]
+market_id = "us_equity"          # us_equity | cn_ashare（cn 仅回归验证）
+benchmark = "SPY"
+
+[universe]
+mode = "liquidity"               # liquidity | index_member（需 PIT 成分史，缺失时退流动性近似）
+min_listed_days = 60
+exclude_risk = true              # 剔除破产风险 / 上市首日
+min_price = 5.0                  # 低价股剔除（< $5）
+top_liquidity_n = 100
+liquidity_lookback_days = 20
+require_borrowable = false       # 做空池借券可得（首轮占位）
+
+[tradability]
+# LULD（动态带 + 5min 暂停）+ 全市场熔断（基准跌 7/13/20%）。
+luld_tier1_pct = 0.05
+luld_tier2_pct = 0.10
+luld_band_minutes = 5
+luld_pause_minutes = 5
+circuit_l1 = 0.07
+circuit_l2 = 0.13
+circuit_l3 = 0.20
+sell_postpone = false            # 美股 T+0 无顺延
+
+[backtest]
+# 美股买卖时点（migration.html §08）。frozen 为 1min 口径，active 为粗分辨率等价替代。
+frozen_buy_times = ["09:31", "09:35", "09:45", "10:00", "14:45", "15:55"]
+active_buy_times = ["09:35", "10:00", "10:30", "13:00", "14:45", "15:55"]
+top_quantiles = [0.10, 0.05, 0.01]
+holding = "intraday_close"       # T+0：当日收盘退出（settlement_exit_anchor 解析）
+
+[agent]
+provider = "claude_cli"          # claude_cli | offline | anthropic | openai
+model = "claude-sonnet-4-6"
+react_model = "claude-haiku-4-5"
+llm_mode = "auto"                # explore | replay | auto
+search_mode = "grpo"
+reward_mode = "multi"
+fdr_alpha = 0.10
+n_lenses = 6
+per_lens = 2
+discovery_trials = 12
+
+[cost]
+# 美股成本（单位 bp；成本是假设非事实，须敏感性分析）。
+commission_bps = 0.5
+stamp_bps = 0.0                  # 美股无印花税
+slippage_bps = 3.0
+borrow_bps = 0.0                 # 做空借券成本（首轮 0，P3 扩展）
+
+[risk_model]
+pca_k = 3
+pca_window = 250
+reestimate_freq = 20
+min_periods = 120
+
+[capacity]
+impact_coef = 0.5
+adv_window = 20
+max_participation = 0.10
+
+[sentiment]
+# 舆论 / 情绪面：路透 / 彭博 / WSJ 新闻 + Fear & Greed 指数。
+enabled = true
+sources = ["reuters", "bloomberg", "wsj"]
+fear_greed = true
+model_version = "lexicon-en-fin-v1"

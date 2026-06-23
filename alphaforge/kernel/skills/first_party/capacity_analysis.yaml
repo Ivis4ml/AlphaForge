@@ -1,0 +1,21 @@
+name: capacity_analysis
+version: 1.0.0
+kind: tool-bundle
+owner: first-party
+description: 容量曲线族：按 AUM 网格 + 平方根冲击系数算容量上界（上界报区间，不外推）
+triggers: { intents: [容量分析, capacity, 冲击成本], preconditions: [组合权重与逐日产物已就绪] }
+inputs:
+  - { name: max_participation, type: float, default: 0.10 }
+  - { name: can_cross, type: bool, default: true }
+outputs: [capacity_curves]
+caliber: { ref: caliber@2.1, ic_method: "平方根冲击成本", sealed_protocol: none }
+guardrails:
+  data_segments: [research]
+  touches_sealed: never
+  trial_budget: null
+  pit_required: true
+  no_lookahead: true
+  data_gap_policy: annotate
+required_data: { kinds: [weights, daily, liquidity] }
+required_mcp: []
+calls_skills: []

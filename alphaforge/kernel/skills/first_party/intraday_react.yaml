@@ -1,0 +1,25 @@
+name: intraday_react
+version: 1.1.0
+kind: workflow
+owner: first-party
+description: 单票日内 ReAct 研究 Agent：沿 bar 的因子提取 / 测试 / 策略 / 回测 / 风险闭合
+triggers: { intents: [研究单票, intraday research, react], preconditions: [分钟数据可得] }
+inputs:
+  - { name: symbol, type: str, default: "" }
+  - { name: task, type: str, default: "" }
+  - { name: start, type: str, default: "" }
+  - { name: end, type: str, default: "" }
+  - { name: max_steps, type: int, default: 9 }
+  - { name: use_llm, type: bool, default: false }
+outputs: [react_run_id, react_report]
+caliber: { ref: caliber@2.1, ic_method: "单票日内 IC（沿 bar）", sealed_protocol: none }
+guardrails:
+  data_segments: [research]
+  touches_sealed: never
+  trial_budget: null
+  pit_required: true
+  no_lookahead: true
+  data_gap_policy: annotate
+required_data: { kinds: [intraday] }
+required_mcp: []
+calls_skills: []

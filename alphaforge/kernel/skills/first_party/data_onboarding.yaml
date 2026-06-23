@@ -1,0 +1,23 @@
+name: data_onboarding
+version: 1.0.0
+kind: workflow
+owner: first-party
+description: 统一数据接入：build_panel 构建市场无关 PIT 面板 + quality_report 质量体检（爬虫 / MCP / 供应商同一抽象）
+triggers: { intents: [接入数据, onboarding, build panel], preconditions: [区间与标的或选池可定] }
+inputs:
+  - { name: start, type: str, default: "" }
+  - { name: end, type: str, default: "" }
+  - { name: symbols, type: list, default: null }
+  - { name: use_cache, type: bool, default: true }
+outputs: [panel_meta, quality_report]
+caliber: { ref: caliber@2.1, ic_method: none, sealed_protocol: none }
+guardrails:
+  data_segments: [research]
+  touches_sealed: never
+  trial_budget: null
+  pit_required: true
+  no_lookahead: true
+  data_gap_policy: annotate
+required_data: { kinds: [intraday, daily, corporate_action, listing_status] }
+required_mcp: [{ server: Alpha Vantage, endpoints: [TIME_SERIES_INTRADAY, TIME_SERIES_DAILY, SPLITS, DIVIDENDS, LISTING_STATUS], mode: read-only, pit: required }]
+calls_skills: []

@@ -1,0 +1,26 @@
+name: sentiment_context
+version: 1.0.0
+kind: tool-bundle
+owner: first-party
+description: 舆情上下文：新闻 digest + Fear&Greed + 情绪列广播；情绪派生为模型维回算值（非历史时点真实可得）
+triggers: { intents: [舆情, sentiment, news digest], preconditions: [新闻条目可得] }
+inputs:
+  - { name: benchmark_symbol, type: str, default: SPY }
+  - { name: attach, type: bool, default: false }
+  - { name: max_headlines, type: int, default: 12 }
+outputs: [news_digest, fear_greed, sentiment_panel]
+caliber:
+  ref: caliber@2.1
+  ic_method: none
+  sealed_protocol: none
+  model_dim_lookahead: "情绪分 / digest 为供应商当前模型对历史的回算值，非该历史时点真实可得；模型版本随词典内容固化（lexicon.MODEL_VERSION）"
+guardrails:
+  data_segments: [research]
+  touches_sealed: never
+  trial_budget: null
+  pit_required: true
+  no_lookahead: true
+  data_gap_policy: annotate
+required_data: { kinds: [news, panel] }
+required_mcp: [{ server: Alpha Vantage, endpoints: [NEWS_SENTIMENT], mode: read-only, pit: required }]
+calls_skills: []

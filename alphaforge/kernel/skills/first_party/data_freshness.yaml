@@ -1,0 +1,19 @@
+name: data_freshness
+version: 1.0.0
+kind: tool-bundle
+owner: first-party
+description: 数据新鲜度探针：把面板 meta（+可选舆情覆盖）汇总为内核级数据健康信号
+triggers: { intents: [新鲜度, freshness, 数据健康], preconditions: [面板 meta 可得] }
+inputs: []
+outputs: [data_freshness]
+caliber: { ref: caliber@2.1, ic_method: none, sealed_protocol: none }
+guardrails:
+  data_segments: [research]
+  touches_sealed: never
+  trial_budget: null
+  pit_required: true
+  no_lookahead: true
+  data_gap_policy: annotate
+required_data: { kinds: [panel_meta] }
+required_mcp: []
+calls_skills: []

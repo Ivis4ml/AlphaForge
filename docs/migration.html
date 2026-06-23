@@ -1,0 +1,629 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AlphaForge · Trading Codex Plus · 迁移计划</title>
+<style>
+  :root{
+    --ink:#1c1e24; --muted:#565d6b; --faint:#8b919d; --bg:#fbf9f6; --surface:#ffffff;
+    --line:#eae5dd; --line-strong:#ddd6c9;
+    --ember:#cf5a26; --ember-soft:#fbeadf; --steel:#2f6f8f; --steel-soft:#e7f0f4;
+    --port:#3a8a5c; --port-soft:#e7f3ec; --adapt:#b07d14; --adapt-soft:#f8efd8; --rewrite:#c0432b; --rewrite-soft:#f8e6e1;
+    --lift:#414e74; --lift-soft:#e8eaf3;
+    --serif:"Iowan Old Style","Palatino Linotype",Palatino,"Songti SC",ui-serif,Georgia,serif;
+    --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",system-ui,sans-serif;
+    --mono:"SF Mono",ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.7;-webkit-font-smoothing:antialiased}
+  a{color:var(--ember);text-decoration:none}
+  a:hover{text-decoration:underline}
+
+  /* 顶部品牌带 */
+  header.brand{position:relative;overflow:hidden;background:linear-gradient(135deg,#23262e 0%,#2c2118 60%,#3a2414 100%);color:#f4efe8;padding:46px 40px 40px}
+  header.brand::after{content:"";position:absolute;right:-80px;top:-60px;width:340px;height:340px;border-radius:50%;
+    background:radial-gradient(circle,rgba(207,90,38,.55),transparent 62%);filter:blur(8px)}
+  .brand .kicker{font-family:var(--mono);font-size:12px;letter-spacing:.32em;color:#d9b08c;text-transform:uppercase}
+  .brand h1{font-family:var(--serif);font-weight:600;font-size:38px;line-height:1.12;margin:10px 0 8px;letter-spacing:-.01em}
+  .brand .sub{color:#cfc7bb;max-width:820px;font-size:15.5px}
+  .brand .meta{margin-top:18px;display:flex;gap:10px;flex-wrap:wrap}
+  .brand .tag{font-family:var(--mono);font-size:11.5px;border:1px solid rgba(217,176,140,.4);color:#e6d6c4;border-radius:999px;padding:4px 11px}
+
+  .wrap{max-width:1200px;margin:0 auto;display:grid;grid-template-columns:248px 1fr;gap:40px;padding:36px 40px 90px}
+
+  /* 目录 */
+  nav.toc{position:sticky;top:24px;align-self:start;font-size:13.5px;max-height:calc(100vh - 48px);overflow:auto}
+  nav.toc .toc-h{font-family:var(--mono);font-size:11px;letter-spacing:.2em;color:var(--faint);text-transform:uppercase;margin:0 0 10px}
+  nav.toc ol{list-style:none;margin:0;padding:0;counter-reset:s}
+  nav.toc li{counter-increment:s;margin:1px 0}
+  nav.toc li.navgrp{counter-increment:none;font-family:var(--mono);font-size:10.5px;letter-spacing:.16em;color:var(--ember);text-transform:uppercase;margin:14px 0 5px;padding-left:10px}
+  nav.toc a{display:flex;gap:9px;color:var(--muted);padding:6px 10px;border-radius:8px;border-left:2px solid transparent}
+  nav.toc a::before{content:counter(s);font-family:var(--mono);font-size:11px;color:var(--faint);min-width:14px}
+  nav.toc a:hover{background:var(--surface);text-decoration:none}
+  nav.toc a.active{background:var(--ember-soft);color:var(--ember);border-left-color:var(--ember);font-weight:600}
+  nav.toc a.active::before{color:var(--ember)}
+
+  main{min-width:0}
+  .part{margin:34px 2px 14px;display:flex;align-items:center;gap:14px}
+  .part .pl{font-family:var(--mono);font-size:12px;letter-spacing:.26em;color:var(--ember);text-transform:uppercase;white-space:nowrap;font-weight:600}
+  .part .pd{color:var(--faint);font-size:13px}
+  .part .ln{flex:1;height:1px;background:var(--line-strong)}
+  .part:first-of-type{margin-top:6px}
+
+  section{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:30px 34px;margin-bottom:22px;
+    box-shadow:0 1px 0 rgba(40,30,20,.02),0 10px 28px -22px rgba(40,30,20,.25)}
+  section>h2{font-family:var(--serif);font-weight:600;font-size:25px;letter-spacing:-.01em;margin:0 0 4px;display:flex;align-items:baseline;gap:12px}
+  section>h2 .n{font-family:var(--mono);font-size:14px;color:var(--ember);font-weight:600}
+  .lead{color:var(--muted);margin:6px 0 18px}
+  h3{font-family:var(--sans);font-weight:700;font-size:16.5px;margin:24px 0 8px;color:var(--ink)}
+  h3 .pin{font-family:var(--mono);font-size:11px;color:var(--faint);font-weight:500;margin-left:6px}
+  p{margin:10px 0}
+  ul.clean{margin:8px 0;padding-left:0;list-style:none}
+  ul.clean li{position:relative;padding-left:20px;margin:7px 0}
+  ul.clean li::before{content:"";position:absolute;left:4px;top:11px;width:6px;height:6px;border-radius:2px;background:var(--ember);transform:rotate(45deg)}
+  ol.steps{margin:8px 0;padding-left:22px}
+  ol.steps li{margin:6px 0}
+  strong{font-weight:700}
+  code{font-family:var(--mono);font-size:12.5px;background:#f3efe8;border:1px solid var(--line);border-radius:5px;padding:1px 5px;color:#7a4324}
+
+  /* pills */
+  .pill{font-family:var(--mono);font-size:11px;font-weight:600;border-radius:999px;padding:2px 9px;white-space:nowrap;display:inline-block}
+  .pill.port{background:var(--port-soft);color:var(--port)}
+  .pill.adapt{background:var(--adapt-soft);color:var(--adapt)}
+  .pill.rewrite{background:var(--rewrite-soft);color:var(--rewrite)}
+  .pill.lift{background:var(--lift-soft);color:var(--lift)}
+  .pill.p0{background:var(--steel-soft);color:var(--steel)}
+  .pill.live{background:var(--rewrite-soft);color:var(--rewrite)}
+  .pill.safe{background:var(--port-soft);color:var(--port)}
+  .pill.hist{background:var(--steel-soft);color:var(--steel)}
+  .pill.care{background:var(--adapt-soft);color:var(--adapt)}
+
+  /* code window */
+  .win{background:#1e2128;border-radius:12px;overflow:hidden;margin:14px 0;border:1px solid #2b2f37}
+  .win .bar{background:#262a32;padding:9px 14px;display:flex;align-items:center;gap:7px}
+  .win .bar i{width:11px;height:11px;border-radius:50%;display:inline-block}
+  .win .bar i:nth-child(1){background:#e0604a}.win .bar i:nth-child(2){background:#e3b341}.win .bar i:nth-child(3){background:#3fa45b}
+  .win .bar .t{margin-left:8px;font-family:var(--mono);font-size:11.5px;color:#9aa0ab}
+  .win pre{margin:0;padding:16px 18px;overflow:auto;font-family:var(--mono);font-size:12.5px;line-height:1.65;color:#cdd3dd}
+  .win .c{color:#7e8696}.win .d{color:#e3b98a;font-weight:600}.win .k{color:#8fc7a0}.win .y{color:#c8a6e0}.win .s{color:#9ec7e8}
+
+  /* tables */
+  table{width:100%;border-collapse:collapse;margin:14px 0;font-size:13.5px}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  thead th{font-size:12px;letter-spacing:.04em;color:var(--faint);text-transform:uppercase;border-bottom:1.5px solid var(--line-strong);font-weight:700}
+  tbody tr:hover{background:#fbf7f1}
+  td code{font-size:11.5px}
+  .tx{font-family:var(--mono);font-size:12px}
+
+  /* roadmap */
+  .road{display:grid;grid-template-columns:repeat(5,1fr);gap:12px;margin:16px 0}
+  .phase{border:1px solid var(--line);border-radius:13px;padding:15px;background:linear-gradient(180deg,#fffdf9,#fbf7f0)}
+  .phase.zero{background:linear-gradient(180deg,#f4f1fb,#eef0f8);border-color:#d8dcec}
+  .phase .pn{font-family:var(--mono);font-size:11px;color:#fff;background:var(--ember);border-radius:6px;padding:2px 8px;display:inline-block}
+  .phase.zero .pn{background:var(--lift)}
+  .phase h4{font-family:var(--serif);font-size:16px;margin:10px 0 6px}
+  .phase .row{font-size:12px;color:var(--muted);margin:6px 0}
+  .phase .row b{color:var(--faint);font-weight:700;display:block;font-size:10.5px;letter-spacing:.03em;text-transform:uppercase;margin-bottom:1px}
+
+  /* decisions checklist */
+  .deck{display:flex;flex-direction:column;gap:10px;margin-top:8px}
+  .dec{display:flex;gap:12px;align-items:flex-start;border:1px solid var(--line);border-radius:11px;padding:13px 15px;background:#fffdf9}
+  .dec input{margin-top:4px;width:17px;height:17px;accent-color:var(--ember);flex:0 0 auto}
+  .dec .body{min-width:0}
+  .dec .q{font-weight:700}
+  .dec .o{font-size:13px;color:var(--muted);margin-top:3px}
+  .dec .rec{font-family:var(--mono);font-size:11.5px;color:var(--port);margin-top:4px}
+
+  .note{border-left:3px solid var(--steel);background:var(--steel-soft);border-radius:0 10px 10px 0;padding:12px 16px;margin:14px 0;font-size:13.5px;color:#27566b}
+  .note.build{border-left-color:var(--rewrite);background:var(--rewrite-soft);color:#7a2d1c}
+  .note.warn{border-left-color:var(--adapt);background:var(--adapt-soft);color:#6b520a}
+  .note .nh{font-weight:700;display:block;margin-bottom:3px}
+  .legend{display:flex;gap:14px;flex-wrap:wrap;margin:10px 0 2px;font-size:12.5px;color:var(--muted);align-items:center}
+
+  /* invariant cards */
+  .inv{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin:14px 0}
+  .inv .iv{border:1px solid #e4cfc6;border-radius:12px;padding:14px 16px;background:#fdf4f0}
+  .inv .iv .ivn{font-family:var(--mono);font-size:11px;color:var(--rewrite);font-weight:700;letter-spacing:.04em}
+  .inv .iv h5{margin:6px 0 6px;font-size:14px;font-weight:700}
+  .inv .iv p{margin:0;font-size:12.5px;color:#6b4034;line-height:1.6}
+
+  footer{max-width:1200px;margin:0 auto;padding:0 40px 60px;color:var(--faint);font-size:12.5px;font-family:var(--mono)}
+
+  @media (max-width:980px){.wrap{grid-template-columns:1fr;padding:24px 18px 70px}nav.toc{display:none}.road{grid-template-columns:1fr 1fr}.inv{grid-template-columns:1fr}}
+  @media print{nav.toc{display:none}.wrap{display:block;max-width:none}section{box-shadow:none;break-inside:avoid;page-break-inside:avoid}header.brand::after{display:none}}
+</style>
+</head>
+<body>
+
+<header class="brand">
+  <div class="kicker">AlphaForge · Trading Codex Plus · Migration Plan</div>
+  <h1>AlphaForge 迁移计划：面向交易的 Codex Plus</h1>
+  <div class="sub">把现有 A 股 <code style="background:rgba(255,255,255,.08);color:#f0d9c4;border-color:transparent">minute_factor_agent</code> 整体迁移为面向<strong>美股与期权</strong>的研究平台。不止换市场：AlphaForge 是一个带 Agent 运行时、Skills、MCP 与不可绕过治理护栏的交易研究 agentic 平台，<strong>内置爬虫</strong>、<strong>全量接入 MCP（既作 host 又作 server）</strong>、把 <strong>Skills 与 MCP 列为一等公民</strong>。本稿为可评审计划，验收后开始迁移。</div>
+  <div class="meta">
+    <span class="tag">可评审稿</span>
+    <span class="tag">Trading Codex Plus</span>
+    <span class="tag">内置爬虫 + 全 MCP</span>
+    <span class="tag">Skills + MCP 一等公民</span>
+    <span class="tag">market-agnostic core</span>
+    <span class="tag">已过对抗复审</span>
+  </div>
+</header>
+
+<div class="wrap">
+  <nav class="toc">
+    <div class="toc-h">目录</div>
+    <ol>
+      <li class="navgrp">Part I · 平台层</li>
+      <li><a href="#positioning">定位与设计主轴</a></li>
+      <li><a href="#arch">四层架构与依赖铁律</a></li>
+      <li><a href="#guardrails">护栏即平台</a></li>
+      <li><a href="#skills">Skills 子系统</a></li>
+      <li><a href="#mcp">MCP 主客双向接入</a></li>
+      <li><a href="#crawler">内置爬虫与数据源注册表</a></li>
+      <li class="navgrp">Part II · 市场层</li>
+      <li><a href="#overview">市场迁移总览与列契约</a></li>
+      <li><a href="#disposition">现有代码处置表</a></li>
+      <li><a href="#dimensions">美股市场模型与期权层</a></li>
+      <li><a href="#mapping">多空 × 股票/期权映射</a></li>
+      <li><a href="#roadmap">分阶段路线图</a></li>
+      <li><a href="#decisions">待拍板决策</a></li>
+      <li><a href="#risks">风险与缓解</a></li>
+    </ol>
+  </nav>
+
+  <main>
+
+    <div class="part"><span class="pl">Part I</span><span class="pd">平台层 · Trading Codex Plus（内置爬虫 / 全 MCP / Skills+MCP 一等公民）</span><span class="ln"></span></div>
+
+    <!-- 01 定位 -->
+    <section id="positioning">
+      <h2><span class="n">01</span> 定位与设计主轴</h2>
+      <p class="lead">AlphaForge 应被定位为一个面向交易研究的 “Codex Plus” 运行时，而非单纯的因子引擎。Claude Code / Codex 的 agentic 平台特性几乎逐项在现有 mfa 中已有可识别的雏形，迁移的正确做法不是新造平台，而是把这些雏形<strong>显式化、标准化、可插拔化</strong>，并在其上叠加内置爬虫、全量 MCP 与一等的 Skills 机制。</p>
+
+      <div class="note"><span class="nh">正交叠加，而非推翻</span>平台层（本 Part I）回答“如何成为 Codex Plus 运行时”，市场层（Part II 的美股 + 期权迁移）回答“如何换市场”。两者交汇于 <code>providers/</code>（MCP / 爬虫供数）与 <code>kernel/guardrails/</code>（治理拦截覆盖所有市场）。现有八节市场迁移结论完整保留。</div>
+
+      <h3>Codex 平台特性 → 交易研究对应物 → 现有 mfa 雏形</h3>
+      <table>
+        <thead><tr><th style="width:26%">Codex / Claude Code 特性</th><th style="width:36%">AlphaForge 交易研究对应物</th><th>现有 mfa 雏形</th></tr></thead>
+        <tbody>
+          <tr><td>Agent 会话循环 / ReAct</td><td>研究循环：审计数据 → 提因子 → 测 IC → 草拟策略 → 回测 → 评风险 → 定稿，每步产出可追溯中间产物</td><td class="tx">agent/react_agent.py（TOOLS + EDITOR_SYSTEM + OFFLINE_SEQUENCE + _ensure_*）</td></tr>
+          <tr><td>Skills（可打包/发现/调用的能力单元）</td><td>研究能力单元：标准化、单因子评估、样本外、组合搜索、密封评估，各自带统一口径与适用入口</td><td class="tx">agent/toolkit.py 的 TOOL_REGISTRY（10 工具）+ caliber()</td></tr>
+          <tr><td>MCP host（消费外部 server）</td><td>把 Alpha Vantage / Wolfram 接成可插拔数据与计算连接器，经 provider 适配进 build_panel</td><td class="tx">data/sources.py + panel.build_panel；范本 crawler/market_fetch.py</td></tr>
+          <tr><td>MCP server（暴露自身能力）</td><td>把评估因子 / 跑回测 / 查资产库 / 密封评估反向暴露为 MCP 工具，供 Claude Desktop / Codex 调用</td><td class="tx">api/server.py（stdlib http + read_events）+ TOOL_REGISTRY</td></tr>
+          <tr><td>slash 命令 / Recipes</td><td>预置研究配方：全链路流水线、GRPO 组合搜索、密封发现循环、单票日内 ReAct</td><td class="tx">pipeline.py · cli.py · loop.py · discovery.py</td></tr>
+          <tr><td>hooks（调用前后钩子）</td><td>每步前做泄漏 / 前视检查与试验计数登记，调用后写结构化事件并可触发分发</td><td class="tx">agent/events.py（emit / check_cancel）；governance/leakage.py</td></tr>
+          <tr><td>权限模式与 sandbox</td><td>LLM 密封隔离：调度 LLM 只推理选工具，禁文件 / 执行，永不接触封闭段</td><td class="tx">agent/llm.py 的 _claude_cli（--disallowed-tools + 中性临时目录）；sealed.py</td></tr>
+          <tr><td>subagents（多专长并行）</td><td>多视角并行 proposer + 六视角交叉评审，只复核已生成证据、保守裁决</td><td class="tx">agent/swarm.py · advisor.py · critic.py · proposer.py</td></tr>
+          <tr><td>记忆 / 资产库</td><td>跨 run 的 alpha 资产化：按 DSL 规范化哈希合并，机械字段与人工标注物理分离</td><td class="tx">agent/alpha_store.py · alpha_cards.py</td></tr>
+          <tr><td>工具注册表</td><td>声明每个研究工具的类别 / 摘要 / 使用方 + 全系统统一口径快照</td><td class="tx">agent/toolkit.py（TOOL_REGISTRY + caliber）</td></tr>
+          <tr><td>护栏 / 安全策略（不可绕过）</td><td>诚实治理铁律：物理隔离 / 封闭仅评一次 / 试验计数 / 硬门控 / 无前视 / 机械判定不被翻转</td><td class="tx">governance/protocol.py · sealed.py · gates.py · leakage.py · registry.py</td></tr>
+        </tbody>
+      </table>
+
+      <div class="note warn"><span class="nh">信任边界（评审前先建立的威胁模型）</span>平台对外开放，但开放是<strong>非对称</strong>的：① <strong>一方 Skill</strong>（仓库内、可信）与 <strong>第三方 Skill</strong>（外部、零信任、沙箱）分两个信任层级；② MCP <strong>host 消费</strong>外部数据（须过 PIT 与质量闸门）与 MCP <strong>server 暴露</strong>自身能力（最小特权、白名单）是两条不同方向、不同权限的通道。下文所有“不可绕过”的承诺都以这条边界为前提。</div>
+    </section>
+
+    <!-- 02 架构 -->
+    <section id="arch">
+      <h2><span class="n">02</span> 四层架构与依赖铁律</h2>
+      <p class="lead">在 market-agnostic core 与 market/ 适配层之上，新增 <code>kernel/</code> 运行时层与 <code>providers/</code> 数据源层。依赖单向向下，<strong>core 永不依赖任何上层</strong>，从而把可复现的纯函数研究底座与可插拔的 agentic 平台解耦。</p>
+
+      <div class="win">
+        <div class="bar"><i></i><i></i><i></i><span class="t">AlphaForge / 统一目录结构</span></div>
+<pre><span class="d">alphaforge/</span>
+├── <span class="d">kernel/</span>                       <span class="c"># 平台内核运行时（唯一允许 LLM / MCP / 网络副作用的层）</span>
+│   ├── <span class="d">runtime/</span>    session · planner · <span class="k">dispatch</span>          <span class="c"># ← agent/react_agent：会话循环 + 拦截器链入口</span>
+│   ├── <span class="d">skills/</span>     registry · descriptor · loader        <span class="c"># Skill 发现 / 描述符 / 一方·三方加载</span>
+│   ├── <span class="d">mcp/</span>        host · server · exposure_policy       <span class="c"># 消费外部 MCP + 暴露受治理能力（最小特权）</span>
+│   ├── <span class="d">llm/</span>        client · sealed_cli                   <span class="c"># ← agent/llm：双轨缓存 + claude -p 密封运行</span>
+│   ├── <span class="d">guardrails/</span> protocol · gates · leakage · <span class="k">interceptors</span>  <span class="c"># ← governance/*：护栏拦截器链</span>
+│   ├── <span class="d">subagents/</span>  swarm · advisor · proposer · critic   <span class="c"># ← agent/*：多视角并行 + 交叉评审</span>
+│   ├── <span class="d">search/</span>     group_search · mcts · discovery       <span class="c"># ← agent/*：GRPO×NSGA-II / MCTS / 密封发现</span>
+│   ├── <span class="d">memory/</span>     alpha_store · alpha_cards            <span class="c"># ← agent/*：跨 run 资产化</span>
+│   └── <span class="d">io/</span>         events · server · freshness · explain <span class="c"># ← api/server + agent/events：事件流 + MCP server 底座</span>
+├── <span class="d">providers/</span>                    <span class="c"># 统一 DataSource 注册表（MCP / 爬虫 / 本地缓存同一抽象）</span>
+│   ├── registry.py               <span class="c"># DataSource 协议 + PIT 分流 + 内容寻址缓存 + 主备回退 + 一致性校验</span>
+│   ├── mcp_av · mcp_wolfram · ops_dispatch     <span class="c"># Alpha Vantage / Wolfram / Slack·Gmail·Drive</span>
+│   └── <span class="d">crawlers/</span>                 <span class="c"># 内置重型爬虫（一等子系统）</span>
+│       ├── <span class="d">infra/</span>  browser_pool · rate_limiter · robots · scheduler · captcha_guard <span class="c"># ← Crawler/ Playwright</span>
+│       ├── cls · guba · eastmoney_intraday · news_aggregator · placeholder  <span class="c"># provider 适配器</span>
+│       └── <span class="d">sentiment/</span> sentiment_factors · news_digest          <span class="c"># ← mfa/crawler：情绪框架</span>
+├── <span class="d">market/</span>                       <span class="c"># 市场适配层（依赖 core，不依赖 kernel）</span>
+│   ├── spec · tradability · corporate_action · universe
+│   ├── <span class="d">cn_ashare/</span>                <span class="c"># 回归验证保留</span>
+│   └── <span class="d">us_equity/</span>                <span class="c"># 新写：NYSE 日历 / LULD+熔断 / split·div / ADV+PIT 成分</span>
+├── <span class="d">options/</span>                      <span class="c"># 期权并行子系统（依赖 core + market）</span>
+│   └── chain · pricing · factors · signal_map · backtest
+├── <span class="d">core/</span>                         <span class="c"># market-agnostic 纯函数研究底座（不依赖任何上层）</span>
+│   ├── <span class="d">data/</span> <span class="d">factors/</span> <span class="d">backtest/</span> <span class="d">state/</span> <span class="d">report/</span> <span class="d">experiments/</span> <span class="d">numeric/</span>
+│   └── schema.py  constants_core.py            <span class="c"># 市场无关列契约</span>
+└── <span class="d">apps/gui/</span>                     <span class="c"># Vite+React+TS, Electron .dmg（读 runs/&lt;id&gt;/ 产物）</span></pre>
+      </div>
+
+      <h3>依赖方向与允许的副作用 <span class="pin">架构铁律</span></h3>
+      <table>
+        <thead><tr><th style="width:14%">层</th><th style="width:20%">依赖谁</th><th>允许的副作用</th><th>禁止项</th></tr></thead>
+        <tbody>
+          <tr><td><code>core/</code></td><td>无（最底层）</td><td>纯函数计算，读写传入的 DataFrame</td><td><code>import kernel/providers</code>、LLM 调用、网络 / MCP、<code>subprocess</code></td></tr>
+          <tr><td><code>market/</code></td><td>core</td><td>实现列契约的市场适配</td><td>import kernel；引入 LLM / 网络</td></tr>
+          <tr><td><code>options/</code></td><td>core + market</td><td>期权链 / 定价 / 因子计算</td><td>import kernel；直连外部 MCP（须经 providers）</td></tr>
+          <tr><td><code>providers/</code></td><td>market + core（列契约）</td><td>写按日产物、标 DATA_GAP、PIT 过滤、内容寻址缓存</td><td>调度会话；触碰 holdout；放宽门控</td></tr>
+          <tr><td><code>kernel/</code></td><td>所有下层</td><td>LLM、MCP host / server、网络、subprocess、事件流</td><td>让 core 反向依赖自己</td></tr>
+        </tbody>
+      </table>
+      <div class="note"><span class="nh">可机械验证的铁律</span>在 CI 加一条 import-linter 规则：对 <code>core/</code> 静态扫描 <code>import kernel</code> / <code>providers</code> / <code>subprocess</code> / <code>requests</code> / <code>mcp</code>，命中即判违规。这使“core 可离线单元测试、可逐字节回放”成为可强制的属性，而非约定。</div>
+    </section>
+
+    <!-- 03 护栏 -->
+    <section id="guardrails">
+      <h2><span class="n">03</span> 护栏即平台</h2>
+      <p class="lead">这是平台层的核心论点。在 mfa 中治理是流水线里被调用的函数；一旦引入 Skills 与 MCP，外部 agent 可绕过流水线直接调用单个能力，治理若仍是“步骤”就会被绕过。因此内核把治理重构为<strong>调用拦截器</strong>：会话循环对每一次 Skill 调用、每一次 MCP 取数、每一次对外暴露能力的执行，都强制经过 <code>kernel/guardrails/</code> 的前置与后置拦截。</p>
+
+      <table>
+        <thead><tr><th style="width:22%">诚实铁律</th><th style="width:18%">拦截时机</th><th style="width:30%">内核载体</th><th>不可绕过保证</th></tr></thead>
+        <tbody>
+          <tr><td>holdout 物理隔离</td><td>面板进入会话作用域时</td><td class="tx">guardrails/protocol.physical_split</td><td>会话只持有 research 副本；MCP server 不暴露 holdout 读取入口</td></tr>
+          <tr><td>封闭段仅评一次</td><td>sealed 评估调用前</td><td class="tx">search/discovery + 一次性消费记录</td><td>重复评估请求被拒绝；LLM 永不接触 <span class="pill rewrite">P0 新增</span></td></tr>
+          <tr><td>试验计数（DSR 分母）</td><td>因子评估调用前</td><td class="tx">guardrails/protocol.TrialCounter</td><td>planned / realized 登记，DSR 用 max(planned,realized)；MCP 工具同样计数</td></tr>
+          <tr><td>FDR-NW 硬门控不放宽</td><td>评估调用后</td><td class="tx">guardrails/gates.bh_fdr + significance</td><td>机械判定为准；参数无法放宽门控</td></tr>
+          <tr><td>无前视 / PIT</td><td>数据进面板前</td><td class="tx">guardrails/leakage + providers PIT</td><td>未来条目拒入；外部数据按时间戳过滤</td></tr>
+          <tr><td>红队仅附加不翻转</td><td>评审结论写入时</td><td class="tx">subagents/advisor（evidence 锚回）</td><td>LLM 结论只写事件流注记，不改机械门控</td></tr>
+          <tr><td>DATA_GAP 注记</td><td>数据缺口处</td><td class="tx">providers/crawlers + io/freshness</td><td>缺口标注随产物落盘，不凭空补值</td></tr>
+        </tbody>
+      </table>
+
+      <h3>三项 P0 结构性不变量 <span class="pin">对抗复审指出：现状仅靠隐式控制流保证，必须先实现</span></h3>
+      <div class="note build"><span class="nh">诚实划界</span>对抗复审（买方量化红队 + Agent 架构师）确认：现有 mfa 把治理上升为内核拦截器是面对开放性时<strong>唯一正确</strong>的结构性回应，而非稀释铁律。但有三处“待实现的不变量”此前被默认为“既有能力”：拆成可单独调用的 Skills / MCP 后，原本由“整条循环只跑一次”隐式提供的保证会消失。下列三项<strong>列为 P0 必做</strong>，在实现并通过测试前，MCP server 不得暴露任何可触及 holdout 的能力。</div>
+      <div class="inv">
+        <div class="iv">
+          <div class="ivn">不变量 I · 封闭段一次性消费</div>
+          <h5>sealed-once 状态机</h5>
+          <p>现状：封闭段“仅评一次”只由 <code>discovery.py</code> 的线性控制流隐式保证，无对象记录“已消费”。新增：以 <code>(panel_fingerprint, sealed_window, card_set_hash)</code> 为键的一次性消费记录，持久化到 <code>runs/&lt;id&gt;/</code> 且跨进程 / 跨会话生效；任何对 holdout 求值的调用先查该记录，命中即拒绝并写审计事件。</p>
+        </div>
+        <div class="iv">
+          <div class="ivn">不变量 II · 能力令牌</div>
+          <h5>capability-token 强制</h5>
+          <p>现状：core 是可被任意上层直接 import 的纯函数，第三方 Skill 进程内直接调 <code>evaluate_factor / window_ic</code> 即可绕过 dispatch、不计数不过门控。新增：core 在 sealed 窗求值的函数要求内核签发的 capability token / TrialCounter 句柄，缺失即拒绝；第三方 Skill 在沙箱 / 受限子进程运行，只能经 dispatch 访问，禁止进程内 import core。</p>
+        </div>
+        <div class="iv">
+          <div class="ivn">不变量 III · 内容寻址缓存</div>
+          <h5>content-addressed + 版本固化</h5>
+          <p>现状：未规定外部数据缓存的内容寻址与口径绑定，供应商悄改模型 / 回填事件会使“可复现回测”静默漂移。新增：缓存键含原始响应字节哈希 + 拉取 UTC 时刻 + 供应商模型 / 数据版本；replay 强制 offline、只读已固化缓存；同 <code>(endpoint,symbol,date)</code> 出现两个不同哈希即判口径变更事件，标 DATA_GAP 交 advisor，禁止后到值静默覆盖。详见第 05 节。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 04 Skills -->
+    <section id="skills">
+      <h2><span class="n">04</span> Skills 子系统</h2>
+      <p class="lead">交易研究 Skill 是把 mfa 现有“工作流入口”（流水线 / 发现循环 / 组合搜索 / 单票 ReAct / 尽调）提炼为可打包、可发现、可调用、自带默认口径与护栏声明的能力单元。它建立在 <code>TOOL_REGISTRY</code> 的原子工具之上：<strong>工具是原子（单次确定性计算），Skill 是配方（编排多工具、产出 runs/ 产物、可单独审计、可单独绑试验预算）</strong>。</p>
+
+      <h3>SKILL.md 字段范式 <span class="pin">声明式；caliber / guardrails / required_* 运行时不可被调用方覆盖</span></h3>
+      <div class="win">
+        <div class="bar"><i></i><i></i><i></i><span class="t">skills/first_party/factor_discovery/SKILL.md</span></div>
+<pre><span class="y">name</span>: factor_discovery            <span class="c"># 全局唯一标识，registry 主键</span>
+<span class="y">version</span>: 1.3.0                     <span class="c"># 口径或护栏变更须升 major</span>
+<span class="y">kind</span>: workflow                    <span class="c"># workflow | tool-bundle</span>
+<span class="y">owner</span>: first-party                <span class="c"># first-party | third-party（信任层级）</span>
+<span class="y">description</span>: 密封因子发现循环：research 段提因子，holdout 仅评估一次
+<span class="y">triggers</span>:   { intents: [找新因子, discover factors], preconditions: [panel 已构建] }
+<span class="y">inputs</span>:     <span class="c"># 只暴露与口径无关的研究参数</span>
+  - {name: n_trials, type: int, default: 8}
+<span class="y">outputs</span>:    [discovery_cards: AlphaCard[], sealed_results: SealedResult[]]
+<span class="y">caliber</span>:    { ref: caliber@2.1, ic_method: <span class="s">"RankIC; Newey-West HAC"</span>, sealed_protocol: physical_split }
+<span class="y">guardrails</span>:
+  data_segments: [research]       <span class="c"># 可见段；holdout 由本体内部 physical_split 隔离</span>
+  touches_sealed: controlled      <span class="c"># never | controlled | forbidden（三方默认 forbidden）</span>
+  trial_budget:  { source: discovery, planned: 8 }   <span class="c"># 预扣 TrialCounter</span>
+  pit_required: true ; no_lookahead: true ; data_gap_policy: annotate
+<span class="y">required_data</span>: { columns: [close_adj, buy_ok, sell_ok, is_tradable, session_bucket] }
+<span class="y">required_mcp</span>:  [{ server: Alpha Vantage, endpoints: [LISTING_STATUS], mode: read-only, pit: required }]
+<span class="y">calls_skills</span>: [group_search]    <span class="c"># 构成可静态校验的 Skill DAG（权限单调不增）</span></pre>
+      </div>
+
+      <h3>首批一方 Skill（mfa 能力映射）</h3>
+      <table>
+        <thead><tr><th>Skill</th><th>映射的 mfa 本体</th><th style="width:10%">类型</th><th style="width:14%">touches_sealed</th><th style="width:12%">计入 DSR 分母</th></tr></thead>
+        <tbody>
+          <tr><td class="tx">factor_discovery</td><td class="tx">agent/discovery.py</td><td>搜索</td><td>controlled</td><td>是</td></tr>
+          <tr><td class="tx">group_search</td><td class="tx">agent/group_search.py</td><td>搜索</td><td>controlled</td><td>是</td></tr>
+          <tr><td class="tx">mcts_search</td><td class="tx">agent/mcts.py</td><td>搜索</td><td>controlled</td><td>是</td></tr>
+          <tr><td class="tx">intraday_react</td><td class="tx">agent/react_agent.py</td><td>研究</td><td>never</td><td>否</td></tr>
+          <tr><td class="tx">market_neutral_replay</td><td class="tx">backtest/portfolio · excess · exits</td><td>评估</td><td>never</td><td>否</td></tr>
+          <tr><td class="tx">capacity_analysis</td><td class="tx">backtest/capacity.py</td><td>评估</td><td>never</td><td>否</td></tr>
+          <tr><td class="tx">attribution</td><td class="tx">backtest/attribution.py</td><td>评估</td><td>never</td><td>否</td></tr>
+          <tr><td class="tx">significance_test</td><td class="tx">backtest/significance.py</td><td>评估</td><td>never</td><td>否</td></tr>
+          <tr><td class="tx">dossier_report</td><td class="tx">backtest/dossier.py</td><td>评估</td><td>never（读已封闭结果）</td><td>否</td></tr>
+          <tr><td class="tx">data_freshness</td><td class="tx">crawler/freshness.py</td><td>探针</td><td>never</td><td>否</td></tr>
+          <tr><td class="tx">sentiment_context</td><td class="tx">crawler/sentiment_factors · news_digest</td><td>研究</td><td>never</td><td>视用法</td></tr>
+          <tr><td class="tx">data_onboarding</td><td class="tx">data/panel + sources + quality（新增统一接入）</td><td>接入</td><td>never</td><td>否</td></tr>
+        </tbody>
+      </table>
+      <p>只有<strong>搜索型</strong> Skill（discovery / group_search / mcts）每生成一个候选就计入全局 TrialCounter，DSR 用 <code>max(planned, realized)</code> 做多重检验紧缩；<strong>评估型</strong>与<strong>接入型</strong>不消耗试验预算。</p>
+
+      <h3>一方 vs 第三方 Skill 默认权限基线</h3>
+      <table>
+        <thead><tr><th style="width:18%">权限项</th><th>一方默认（first-party，可信）</th><th>第三方默认（third-party，零信任沙箱）</th></tr></thead>
+        <tbody>
+          <tr><td>数据段</td><td>research（搜索型可受控开封闭）</td><td>research only</td></tr>
+          <tr><td>触碰封闭段</td><td>controlled 或 never</td><td>forbidden（结构上不可达）</td></tr>
+          <tr><td>调用 core 纯函数</td><td>可下沉直接调用</td><td>禁止进程内 import，只能经 dispatch 受治理接口</td></tr>
+          <tr><td>MCP 调用</td><td>声明后经审查放行</td><td>仅 allowlist 的只读工具</td></tr>
+          <tr><td>试验预算</td><td>可声明 planned</td><td>硬性上限，realized 触顶即终止</td></tr>
+          <tr><td>门控 / caliber</td><td>继承 FDR-NW 硬门控，绑定主仓版本</td><td>同一硬门控不可放宽；caliber 不匹配则拒载</td></tr>
+        </tbody>
+      </table>
+      <p>发现经 <code>SkillRegistry</code>（<code>TOOL_REGISTRY</code> 的上层），调用沿用 ReAct 两轨调度（LLM 选用 + 离线确定性兜底），前置依赖自动补齐沿用 <code>_ensure_*</code> 模式。Skill 调用 Skill 须在 <code>calls_skills</code> 声明并构成无环 DAG，运行时校验下游权限不高于上游（封闭段访问权与试验预算在调用链上单调不增）。</p>
+    </section>
+
+    <!-- 05 MCP -->
+    <section id="mcp">
+      <h2><span class="n">05</span> MCP 主客双向接入</h2>
+      <p class="lead">主轴：外部 MCP 是数据与工具的<strong>来源</strong>，诚实 / PIT / 治理铁律是任何连接器都不能改写的<strong>底座</strong>。作为 host，所有 endpoint 先被适配成统一 DataProvider、经三道强制变换与内容寻址缓存，再决定能否进面板；作为 server，按最小特权把受治理能力暴露给 Claude Desktop / Codex。</p>
+
+      <h3>作为 host：三道强制变换（任何 MCP 数据入面板前必经）</h3>
+      <ol class="steps">
+        <li><strong>PIT 时间戳标注与切片。</strong>每条记录附 <code>event_time</code>（事件发生）与 <code>available_time</code>（信息可得 / 披露时刻），入面板按 <code>available_time ≤ as_of</code> 过滤。财务按 report date（非 fiscalDateEnding）、13F 按 filing date（约滞后 45 天）、Form 4 按 filing date、宏观按 vintage / 首发值（非后续修订）、新闻按 time_published。</li>
+        <li><strong>复权口径本地化。</strong>研究面板只取未复权价（<code>adjusted=false</code>），<code>close_adj</code> 由本地 <code>CorporateActionModel</code> 用 PIT 的 SPLITS / DIVIDENDS 累乘自算；供应商 <code>_ADJUSTED</code> 含隐含前视（按当前已知 split/div 回算），仅作离线核对。</li>
+        <li><strong>live-only 结构隔离。</strong>实时报价 / 实时期权链 / 实时 PCR 标 <code>pit_class=live</code>，写入 <code>runs/&lt;id&gt;/live/</code>，replay 不可重算，schema 校验拒绝其进回测面板。</li>
+      </ol>
+
+      <div class="note build"><span class="nh">两类前视必须分清（对抗复审 · major）</span><strong>时间维 PIT</strong> 只挡住“用了发布时刻之后才出现的条目”，挡不住<strong>模型维前视</strong>：NEWS_SENTIMENT 的情绪分、HISTORICAL_OPTIONS 的 IV / 希腊都是供应商<strong>当前模型对历史的回算值</strong>，即使 time_published 在窗口内，数值仍来自“未来的模型”。因此这类字段不得用“pit-safe 可入回测”这种无保留措辞描述；依赖它们的因子必须在 dossier 显式标注“非该历史时点真实可得值，系供应商当前模型回算”，并走内容寻址缓存固化模型版本。</div>
+
+      <h3>Host endpoint 映射 <span class="pin">Alpha Vantage 主力，按 PIT 类别分流</span></h3>
+      <div class="legend">
+        <span><span class="pill safe">pit-safe</span> 历史可复现可入回测</span>
+        <span><span class="pill hist">historical</span> 按日切片可入回测</span>
+        <span><span class="pill care">needs-care</span> 须 PIT 对齐 / 模型维注记</span>
+        <span><span class="pill live">live-only</span> 仅监控 / 盘后，禁入回测</span>
+      </div>
+      <table>
+        <thead><tr><th style="width:16%">data_kind</th><th style="width:30%">endpoint</th><th style="width:12%">PIT 类别</th><th>入面板规则</th><th style="width:12%">密钥</th></tr></thead>
+        <tbody>
+          <tr><td>minute_spot</td><td class="tx">TIME_SERIES_INTRADAY (month, adjusted=false)</td><td><span class="pill hist">历史月</span>/<span class="pill live">当日</span></td><td>历史月入回测；当日 bar 剔除或入 live</td><td>付费(1min full)</td></tr>
+          <tr><td>daily</td><td class="tx">TIME_SERIES_DAILY（未复权）</td><td><span class="pill hist">historical</span></td><td>入面板；复权本地自算</td><td>免费</td></tr>
+          <tr><td>corporate_action</td><td class="tx">SPLITS / DIVIDENDS</td><td><span class="pill care">needs-care</span></td><td>本地 CorporateActionModel 生成 close_adj（版本固化）</td><td>免费</td></tr>
+          <tr><td>listing_status</td><td class="tx">LISTING_STATUS (date, active|delisted)</td><td><span class="pill safe">pit-safe</span></td><td>逐日缓存建 survivorship-free 成分史</td><td>免费</td></tr>
+          <tr><td>news_sentiment</td><td class="tx">NEWS_SENTIMENT (time_from/to)</td><td><span class="pill care">needs-care</span></td><td>按 publish 切片；缓存 raw + 模型版本；模型维注记</td><td>免费(限速)</td></tr>
+          <tr><td>options_chain</td><td class="tx">HISTORICAL_OPTIONS (date)</td><td><span class="pill care">needs-care</span></td><td>固定为当日发布值；希腊 / IV 标“模型回算”</td><td>付费</td></tr>
+          <tr><td>options_live</td><td class="tx">REALTIME_OPTIONS / REALTIME_PCR</td><td><span class="pill live">live</span></td><td>只进 live/ 与盘后；不进回测</td><td>付费</td></tr>
+          <tr><td>fundamentals</td><td class="tx">INCOME / BALANCE / CASH_FLOW / EARNINGS</td><td><span class="pill care">needs-care</span></td><td>按披露日（非 fiscalDateEnding）对齐</td><td>部分付费</td></tr>
+          <tr><td>holdings</td><td class="tx">INSIDER_TRANSACTIONS / INSTITUTIONAL_HOLDINGS</td><td><span class="pill care">needs-care</span></td><td>13F 滞后约 45 天 / Form 4 数日，按 filing 对齐</td><td>部分付费</td></tr>
+          <tr><td>macro</td><td class="tx">TREASURY_YIELD / FED_FUNDS / CPI …</td><td><span class="pill care">needs-care</span></td><td>用首发 / vintage 值；利率供期权折现</td><td>免费</td></tr>
+          <tr><td>quotes_live</td><td class="tx">GLOBAL_QUOTE / BULK_QUOTES / MARKET_STATUS</td><td><span class="pill live">live</span></td><td>严禁入回测；仅监控 / 日历校验 / freshness</td><td>部分付费</td></tr>
+          <tr><td>calc（非数据源）</td><td class="tx">Wolfram（BS / 希腊有限差分）</td><td><span class="pill safe">pit-safe</span></td><td>只校验不入面板；差异超阈标 DATA_GAP 交 advisor</td><td>免费</td></tr>
+        </tbody>
+      </table>
+      <p style="font-size:12.5px;color:var(--faint)">Slack / Gmail / Google Calendar / Drive：<span class="pill live">live</span> 运维与协作通道（报告分发 / 告警 / 评审排程 / 产物归档），绝不作为数据源进面板；分发内容须是已过门控的盘后产物，不含 holdout 原始数据或 sealed 中间值。Figma / Excalidraw 仅图示；Hugging Face / PubMed / bioRxiv 列为可选文献辅助，默认不启用。</p>
+
+      <h3>作为 server：最小特权暴露（草案）</h3>
+      <table>
+        <thead><tr><th style="width:14%">分级</th><th style="width:22%">工具</th><th>护栏</th></tr></thead>
+        <tbody>
+          <tr><td><span class="pill port">只读</span></td><td class="tx">query_library · scorecard · data_freshness · caliber_snapshot · explain_term</td><td>无副作用；query_library 只暴露 mechanical + 血缘，annotation 只读且标注“不翻转机械判定”</td></tr>
+          <tr><td><span class="pill adapt">受治理任务</span></td><td class="tx">run_pipeline · discover · backtest_combo</td><td>异步返回 run_id，进度经 read_events(since) 轮询；caliber 白名单、门控不可放宽；discover 的 holdout 由 physical_split 在 server 侧隔离，外部拿不到句柄</td></tr>
+          <tr><td><span class="pill rewrite">永不暴露</span></td><td>直接读 holdout · 改门控阈值 · 旁路 TrialCounter · 单独评估封闭段</td><td>由 <code>exposure_policy.py</code> 的否定清单可枚举地禁止</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- 06 crawler -->
+    <section id="crawler">
+      <h2><span class="n">06</span> 内置爬虫与统一数据源注册表</h2>
+      <p class="lead">把两套已实测的真实爬虫资产内置为 <code>alphaforge/providers/crawlers/</code> 一等子系统，并在其上抽象统一 Fetcher / Provider 协议与一个 DataSource 注册表，使爬虫源、MCP 源、付费供应商源在同一接口下可互换、可回退、可一致性校验。全部产物进面板前一律经 PIT、新鲜度与 DATA_GAP 注记。</p>
+
+      <h3>现有爬虫资产 → 内置映射</h3>
+      <table>
+        <thead><tr><th style="width:34%">现有资产（真实路径）</th><th style="width:14%">处置</th><th>内置目标与改造要点</th></tr></thead>
+        <tbody>
+          <tr><td class="tx">Crawler/…/src/{browser_pool, rate_limiter, robots, scheduler, captcha_guard}</td><td><span class="pill lift">内置</span></td><td>port 为 <code>crawlers/infra/</code>；去双导入兼容、补类型注解；令牌桶与直连 qps 合并为统一限速器</td></tr>
+          <tr><td class="tx">Crawler/crawler_cls/src/cls_telegraph.py</td><td><span class="pill lift">内置</span></td><td>包成 <code>crawlers/cls.py</code> Fetcher 适配器（财联社电报真实数据 2020-2025）</td></tr>
+          <tr><td class="tx">mfa/crawler/market_fetch.py（EastmoneyMinuteFetcher）</td><td><span class="pill lift">内置</span></td><td><code>crawlers/eastmoney_intraday.py</code>：抓取器范式 <code>fetch(dates, symbols, out_minute_dir, qps, cancel_check)</code> 作 provider 范本；美股近端占位 + 深历史转 MCP</td></tr>
+          <tr><td class="tx">mfa/crawler/freshness.py（MinuteFetcher / Placeholder）</td><td><span class="pill lift">升格</span></td><td>协议提升为全系统统一；新鲜度升为<strong>内核级数据健康信号</strong>（覆盖不足即阻断回测或标 DATA_GAP）</td></tr>
+          <tr><td class="tx">mfa/crawler/sentiment_factors.py · news_digest.py</td><td><span class="pill adapt">适配</span></td><td><code>crawlers/sentiment/</code>：中文情绪词典替换为英文金融情绪模型或供应商情绪分（缓存 raw + 模型版本）</td></tr>
+        </tbody>
+      </table>
+
+      <h3>DataSource 注册表 <span class="pin">三类异质源同一抽象</span></h3>
+      <table>
+        <thead><tr><th style="width:22%">字段</th><th>含义与取值示例</th></tr></thead>
+        <tbody>
+          <tr><td class="tx">kind / capabilities</td><td>源标识 / 可供数据种类 {intraday, news, options, universe, fundamental, macro}</td></tr>
+          <tr><td class="tx">pit_level</td><td>historical / needs-care / live-only</td></tr>
+          <tr><td class="tx">key_required / rate_budget</td><td>no / partial / yes；qps + burst + 每域最小间隔</td></tr>
+          <tr><td class="tx">priority</td><td>主备回退顺序（主源 0，备源 1, 2 …），<code>status≠ok</code> 或新鲜度不达标时回退</td></tr>
+          <tr><td class="tx">compliance</td><td>robots 遵守（fail-open 记日志）/ ToS：仅交付代码与字段 schema，不发布原始抓取数据 / crawl-delay</td></tr>
+          <tr><td class="tx">as_of_rule</td><td>time_published / report_date / filing_date / 发布日 vintage</td></tr>
+          <tr><td class="tx">consistency_peer</td><td>另一同 capability 的 provider 或本地实现；差异超阈不覆盖，标 DATA_GAP 交 advisor</td></tr>
+        </tbody>
+      </table>
+      <p>三类源定位：<strong>爬虫源</strong>（CLS 电报 / 东财 1min / guba）近端强、深历史弱、抓取时戳即 as-of；<strong>MCP 源</strong>（Alpha Vantage）历史深、PIT 参数友好，是美股历史回测主力；<strong>付费供应商源</strong>（美股新闻多为授权聚合如 Reuters / Benzinga）与 MCP 互为主备，经同一 PIT 过滤与 schema 归一后才可按段拼接。整个子系统包成一个 <code>data_onboarding</code> Skill，可被会话循环按需发现与注入。</p>
+
+      <div class="note warn"><span class="nh">close_adj 的可复现是相对的（对抗复审 · major）</span>SPLITS / DIVIDENDS 与 LISTING_STATUS 退市日都是供应商<strong>事后可修订</strong>的：回填一个旧 split 会改写整段历史后复权价。因此公司行动事件集与成分史也走内容寻址缓存与版本固化，回测引用<strong>具体版本号</strong>；供应商回填导致事件集变化时生成新版本并标为口径变更事件，不静默重算历史 <code>close_adj</code>。“close_adj 可复现”是相对于某个固化的公司行动事件版本而言，而非绝对。</div>
+    </section>
+
+    <div class="part"><span class="pl">Part II</span><span class="pd">市场层 · 美股 + 期权迁移（market-agnostic core + market/ 适配族）</span><span class="ln"></span></div>
+
+    <!-- 07 overview -->
+    <section id="overview">
+      <h2><span class="n">07</span> 市场迁移总览与列契约</h2>
+      <p class="lead">核心判断来自代码盘点：下游消费者（回测约 90 余处、因子库若干处）只依赖一组稳定的面板列语义，不直接依赖具体市场规则。因此市场差异应在面板构造阶段被吸收，搜索 / 回测 / 因子 / 治理四个核心子系统对市场保持无关。</p>
+      <div class="note">稳定列契约（核心与市场的边界）：<code>close_adj</code> · <code>buy_ok</code> · <code>sell_ok</code> · <code>is_tradable</code> · <code>session_bucket</code> · 前向价 · <code>direction</code> · 卖出锚点 <code>next_map</code>。</div>
+      <ul class="clean">
+        <li><strong>市场无关核心。</strong>搜索 / 回测 / 因子 / 治理 / 风险模型不出现 <code>if market=='cn'/'us'</code> 分支。市场规则收敛到 <code>market/</code> 的协议族（MarketSpec、TradingCalendar、TradabilityModel、CorporateActionModel、TradableUniverse），由 <code>build_panel</code> 与选池注入。新增一个市场 = 新增一个 MarketSpec 子类 + 一行注册。</li>
+        <li><strong>稳定列契约作边界。</strong><code>schema.py</code> 升级为市场无关契约：剥离 A 股专有列（<code>is_st</code> / <code>board</code> / <code>is_sealed_up/down</code>），泛化为 <code>risk_flag</code> / <code>exchange</code> / <code>halt_flag</code>，新增 <code>rth_flag</code> / <code>position_side</code> / <code>option_chain_ref</code>。涨跌停封板与 LULD / 熔断都归约到 <code>buy_ok/sell_ok/is_tradable</code>，原因记 <code>halt_reason</code>。</li>
+        <li><strong>结算差异提升为日历方法。</strong>T+1 隐含在 <code>next_map</code>，提升为 <code>calendar.settlement_exit_anchor(buy_date,buy_minute) → (sell_date,earliest_sell_minute)</code>。A 股返回（次日,同点）；美股 T+0 返回（当日, N bar 后 / 收盘）。</li>
+        <li><strong>保留治理与诚实约束。</strong>holdout 物理隔离、试验计数、门控不放宽、advisor 交叉评审、无前视 / PIT、DATA_GAP 注记法完整保留（并经 Part I 上升为内核拦截器）。</li>
+        <li><strong>分阶段控制工期。</strong>期权层、做空借券、分钟期权链、GEX、options flow 体量大，不与 P0（真实 1min 现货接入）争工期，首轮仅预留接口与契约占位。</li>
+      </ul>
+      <p>整体是“核心 <span class="pill port">port</span> + 升格 <span class="pill lift">kernel</span> + 市场层 <span class="pill rewrite">rewrite</span>”的组合。缝隙位置（<code>build_panel</code> + 选池 + 列契约）使重写被局部化在面板构造之内。</p>
+    </section>
+
+    <!-- 08 disposition -->
+    <section id="disposition">
+      <h2><span class="n">08</span> 现有代码处置表</h2>
+      <div class="legend">
+        <span><span class="pill port">port→core</span> 纯函数底座几乎零改动迁移</span>
+        <span><span class="pill lift">升格 / 内置</span> 迁入 kernel 或 providers 一等子系统</span>
+        <span><span class="pill adapt">adapt</span> 结构保留、字段与参数调整</span>
+        <span><span class="pill rewrite">rewrite</span> 市场规则段重写为协议 + 双实现</span>
+      </div>
+      <table>
+        <thead><tr><th style="width:30%">模块</th><th style="width:14%">处置</th><th>理由 / 关键改动</th></tr></thead>
+        <tbody>
+          <tr><td class="tx">factors/registry · normalize · dsl · library</td><td><span class="pill port">port→core</span></td><td>市场无关；<code>horizon_class</code> 可扩展 <code>C_option_decay/D_hedging</code>，中性化对象可加 <code>market_cap/iv_level</code>。</td></tr>
+          <tr><td class="tx">backtest/*（portfolio·exits·cost·capacity·metrics·attribution·significance）</td><td><span class="pill port">port→core</span></td><td>组合 / 退出 / 成本 / 平方根冲击 / 显著性市场无关；唯一系统改动 <code>next_map → settlement_exit_anchor</code>、<code>zfill(6) → normalize_symbol</code>。</td></tr>
+          <tr><td class="tx">state/ · report/ · experiments/ · hypervolume · combine</td><td><span class="pill port">port→core</span></td><td>确定性纯计算下沉 <code>core/</code>（含 <code>core/numeric/</code>），供 kernel/search 引用，可离线单测。</td></tr>
+          <tr><td class="tx">agent/*（react_agent·toolkit·llm·swarm·advisor·critic·search·alpha_store）</td><td><span class="pill lift">升格 kernel</span></td><td>会话循环 / Skill 注册 / 密封 LLM / 子代理 / 搜索 / 记忆升格为内核组件（见 02、04）。</td></tr>
+          <tr><td class="tx">governance/*（protocol·gates·leakage·registry）+ sealed</td><td><span class="pill lift">升格 kernel</span></td><td>从“流水线步骤”上升为 <code>kernel/guardrails/</code> 调用拦截器；含三项 P0 新增不变量（见 03）。</td></tr>
+          <tr><td class="tx">api/server.py + agent/events.py</td><td><span class="pill lift">升格 kernel</span></td><td>事件流与产物服务迁入 <code>kernel/io/</code>，并作 MCP server 暴露底座。</td></tr>
+          <tr><td class="tx">crawler/*（cls · market_fetch · freshness · sentiment · news_digest）+ 独立 Crawler/</td><td><span class="pill lift">内置 providers</span></td><td>合并为 <code>providers/crawlers/</code> 一等子系统；新鲜度升为内核信号（见 06）。</td></tr>
+          <tr><td class="tx">data/sources · universe · schema · quality</td><td><span class="pill adapt">adapt</span></td><td>ticker 符号；RTH 与盘前盘后分离；NYSE 日历（含半日）；ST→破产风险 / 上市首日 / 低价(&lt; $5)；流动性→ADV；接真实 PIT 成分史；列契约泛化。</td></tr>
+          <tr><td class="tx">config.py</td><td><span class="pill adapt">adapt</span></td><td>新增 <code>[market]</code> 段；<code>LimitConfig → TradabilityConfig</code>；缓存键加 <code>market_id + caliber_version</code>。</td></tr>
+          <tr><td class="tx">data/limit.py</td><td><span class="pill rewrite">rewrite</span></td><td>→ <code>market/tradability.py</code>：LULD（±5/10/20% 动态带，触发 5min 暂停）+ 全市场熔断（基准跌 7/13/20%）；去 ST 档 / 板块档 / <code>sell_postpone</code>。</td></tr>
+          <tr><td class="tx">data/panel.py 市场段 · 复权语义 · constants 市场段</td><td><span class="pill rewrite">rewrite</span></td><td>注入 MarketSpec 输出统一契约；T+0 改 <code>settlement_exit_anchor</code>；后复权比值 → split/dividend 累乘（CorporateActionModel）；买卖时点 / session / 限价比例迁入各 MarketSpec。</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- 09 dimensions -->
+    <section id="dimensions">
+      <h2><span class="n">09</span> 美股市场模型与期权层</h2>
+
+      <h3>9.1 美股市场模型 <span class="pin">market/us_equity</span></h3>
+      <ul class="clean">
+        <li><strong>MarketSpec</strong>：<code>price_tick=0.01</code>、<code>supports_short=True</code>、<code>has_intraday_close=True</code>(T+0)、<code>supports_sell_postpone=False</code>。</li>
+        <li><strong>Calendar</strong>：NYSE / Nasdaq 假期 + 半日；<code>settlement_exit_anchor</code> 返回当日 N bar 后 / 收盘；基准 SPY / IVV。</li>
+        <li><strong>Tradability</strong>：LULD 以前 5min 滚动均价为 reference、时段化 band；熔断按基准日内跌幅判 L1/L2/L3 作用全 symbol；统一暴露 <code>buy_ok/sell_ok/is_tradable</code> + <code>halt_reason(luld/circuit_breaker)</code>。</li>
+        <li><strong>CorporateAction</strong>：split × (1 − div/close) 累乘 back-adjust 因子按日广播；分钟 OHLC 用未调整价、跨日用 <code>close_adj</code>。事件集版本固化（见 06）。</li>
+        <li><strong>Universe</strong>：<code>index_member</code> 真实逐日成分史（survivorship-free，源自 LISTING_STATUS 逐日缓存）+ ADV + 低价剔除 + 借券可得；回测从“区间末选池”升级为“逐日成分”。</li>
+      </ul>
+
+      <h3>9.2 期权层 <span class="pin">options/，并行子系统，不改核心</span></h3>
+      <ul class="clean">
+        <li><strong>chain</strong>：OptionContract(occ_symbol/underlying/expiry/strike/cp/style/multiplier=100) + Quote + 派生(iv/delta/gamma/vega/theta/moneyness/dte)；强制 PIT。</li>
+        <li><strong>pricing 双轨</strong>：供应商 IV / Greeks 优先；BS 闭式 + Brent/Newton 反解 IV 自算兜底（美式用 Bjerksund-Stensland / CRR）；Wolfram 作第二轨独立核对；交叉校验进 quality；利率 / 分红常数占位标 DATA_GAP；单测 put-call parity + 希腊有限差分。供应商希腊 / IV 标“模型回算值”（见 05 模型维前视）。</li>
+        <li><strong>factors</strong>（注册进 core Registry）：IV skew、term structure、put-call ratio、GEX、IV-RV spread（RV 复用现有 volatility）、options flow（占位）。</li>
+        <li><strong>signal_map</strong>：标的因子 score → 期权结构（看涨 long call / bull spread；看跌 long put / bear spread；中性 delta-hedged）。MVP 仅 long call/put + 一种 delta-hedged。</li>
+        <li><strong>backtest</strong>：复用 core 口径（sealed/gates/cost）+ 期权摩擦（到期 settlement、希腊逐日 PnL 归因、半价差成交、做市深度）。</li>
+      </ul>
+    </section>
+
+    <!-- 10 mapping -->
+    <section id="mapping">
+      <h2><span class="n">10</span> 多空双方向 × 股票/期权 因子→策略映射</h2>
+      <p class="lead">现有 <code>direction=±1</code> 已是方向中性的横截面排序，迁移后把“方向”提升为一等公民，按标的类型分两条路径。</p>
+      <table>
+        <thead><tr><th>因子信号</th><th>股票标的</th><th>期权标的</th></tr></thead>
+        <tbody>
+          <tr><td>score 高（看涨）</td><td>long 现货</td><td>long call / bull call spread</td></tr>
+          <tr><td>score 低（看跌）</td><td>short 现货（需 borrowable + locate，借券成本进成本模型）</td><td>long put / bear put spread</td></tr>
+          <tr><td>IV-RV spread 高</td><td>不直接映射</td><td>卖波动（delta-hedged short vol）</td></tr>
+          <tr><td>IV-RV spread 低</td><td>不直接映射</td><td>买波动（delta-hedged long vol）</td></tr>
+          <tr><td>双向评估</td><td>因子双向 rank IC（多空对称，与现有横截面语义一致）</td><td>同 score 同时驱动看涨/看跌，中性 delta-hedged 与 P0-2 市场中性回放衔接</td></tr>
+        </tbody>
+      </table>
+      <p>实现：<code>portfolio.py / attribution.py</code> 的 <code>direction</code> 已 ±1，<code>supports_short=True</code> 时放开 short 腿；首轮先做“方向 ±1 对称评估”，真实做空成本作为 P3 扩展；期权由 signal_map 衔接，回测口径与现货一致 + 期权摩擦。</p>
+    </section>
+
+    <!-- 11 roadmap -->
+    <section id="roadmap">
+      <h2><span class="n">11</span> 分阶段路线图 <span class="pill p0" style="font-size:12px;vertical-align:middle">P0-0 地基 + P0 1→2→3→4</span></h2>
+      <div class="road">
+        <div class="phase zero">
+          <span class="pn">P0-0</span><h4>平台地基与护栏不变量</h4>
+          <div class="row"><b>做</b>分包 kernel / providers / core / market；三项 P0 不变量（sealed-once 状态机 · capability-token · 内容寻址缓存）；Skill 注册与 dispatch 拦截器链</div>
+          <div class="row"><b>验收</b>A 股回归全绿；import-linter 通过；不变量单测通过后方可开放 MCP server holdout 相关能力</div>
+          <div class="row"><b>风险</b>分包触及约 90 处下游 import，分两步：先搬迁不改逻辑跑回归，再叠新接口</div>
+        </div>
+        <div class="phase">
+          <span class="pn">P0-1</span><h4>真实 1min 现货接入</h4>
+          <div class="row"><b>做</b>providers 写按日 zip + DATA_GAP 的 1min 适配器（供应商无关）；美股市场实现 us_equity；新闻情绪面</div>
+          <div class="row"><b>验收</b>真实数据一轮搜索 + 回测，门控未放宽，DATA_GAP 完整</div>
+          <div class="row"><b>风险</b>供应商配额 / 限速；缺口标注不静默补值</div>
+        </div>
+        <div class="phase">
+          <span class="pn">P0-2</span><h4>市场中性回放</h4>
+          <div class="row"><b>做</b>多空对冲口径，与横截面信号一致；T+0 settlement_exit_anchor</div>
+          <div class="row"><b>验收</b>净收益与 beta 归因可复现；alpha 非 beta 杠杆</div>
+          <div class="row"><b>风险</b>LULD / 熔断全市场联动需先算市场级 halt 再广播且保 PIT</div>
+        </div>
+        <div class="phase">
+          <span class="pn">P0-3</span><h4>容量与稳健性</h4>
+          <div class="row"><b>做</b>容量曲线 / 冲击成本 / 稳健性；统计风险模型（PIT PCA）</div>
+          <div class="row"><b>验收</b>容量上界报区间；稳健性诊断不外推</div>
+          <div class="row"><b>风险</b>ADV / 流动性数据质量；冲击系数为假设须敏感性核对</div>
+        </div>
+        <div class="phase">
+          <span class="pn">P0-4</span><h4>期权层 MVP + 商用打磨</h4>
+          <div class="row"><b>做</b>options chain + pricing(欧式 BS) + factors + signal_map + backtest；限 SPY/QQQ + 少量大盘，EOD 快照</div>
+          <div class="row"><b>验收</b>put-call parity + 希腊有限差分通过；sealed/gates 下产出可评审结果</div>
+          <div class="row"><b>风险</b>期权体量大，严限 MVP 范围排最后</div>
+        </div>
+      </div>
+      <div class="note">约束：P0-0 / P0-2 上半 / P0-4 上半是纯结构工作（无需真实数据 / 供应商即可推进）；P0-1 真实现货接入受供应商与预算 gate；期权最后且范围最小。三项 P0 不变量是 MCP server 暴露 holdout 相关能力的前置条件。</div>
+    </section>
+
+    <!-- 12 decisions -->
+    <section id="decisions">
+      <h2><span class="n">12</span> 待你拍板的关键决策</h2>
+      <p class="lead">P0-0（平台分包与不变量）不受供应商 gate，可立即推进；P0-1 / P0-4 受供应商与预算 gate。勾选以记录你的确认。</p>
+      <div class="deck">
+        <label class="dec"><input type="checkbox"><div class="body"><div class="q">1 · 行情供应商与预算（供应商无关的 P0 接口已定）</div><div class="o">P0-① 的硬目标是“一个写按日 zip + DATA_GAP 的 1min provider 适配器跑通”，Alpha Vantage <code>TIME_SERIES_INTRADAY</code> 是首批候选而非唯一钉死项。请确认 1min 现货（AV / Polygon / Databento / Bloomberg）、corporate action、PIT 成分、期权链与 IV/Greeks（OPRA / ORATS / IvyDB）的年度预算上限与是否占位起步。AV 免费档约 25 req/day、1min full 实务需付费档。</div><div class="rec">建议：先用 AV 打通管线 + 少量标的验证；深历史按付费档预算规划</div></div></label>
+        <label class="dec"><input type="checkbox"><div class="body"><div class="q">2 · 新闻情绪供应商与预算</div><div class="o">NEWS_SENTIMENT（MCP）与授权聚合新闻（Reuters / Benzinga）互为主备；options flow 是否首轮占位。</div><div class="rec">建议：主走 NEWS_SENTIMENT，社媒爬虫作可选补充并标 DATA_GAP</div></div></label>
+        <label class="dec"><input type="checkbox"><div class="body"><div class="q">3 · 期权 MVP 范围</div><div class="o">标的池、EOD 快照、仅欧式、仅 long call/put + 一种 delta-hedged，是否接受或需纳入 spread / calendar。</div><div class="rec">建议：SPY/QQQ + 少量大盘股，EOD 快照</div></div></label>
+        <label class="dec"><input type="checkbox"><div class="body"><div class="q">4 · 是否自算希腊字母</div><div class="o">采购供应商（省数值风险）还是自算为主（成本低但 DATA_GAP）；Wolfram 作第二轨核对。</div><div class="rec">建议：供应商优先 + BS 自算兜底 + Wolfram 交叉校验</div></div></label>
+        <label class="dec"><input type="checkbox"><div class="body"><div class="q">5 · 利率 / 分红口径</div><div class="o">无风险曲线常数 / OIS 占位还是真实曲线（TREASURY_YIELD）；分红预测占位（标 DATA_GAP）还是采购。</div></div></label>
+        <label class="dec"><input type="checkbox"><div class="body"><div class="q">6 · 做空范围</div><div class="o">首轮仅方向 ±1 对称评估，还是 P3 即接入借券可得 / 借券成本 / 保证金真实做空回测。</div><div class="rec">建议：首轮对称评估，真实做空成本归 P3</div></div></label>
+        <label class="dec"><input type="checkbox"><div class="body"><div class="q">7 · T+0 日内范围</div><div class="o">首轮仅单次日内（买入到当日退出），同日多次买卖与日内净额列后续。</div><div class="rec">建议：首轮仅单次日内</div></div></label>
+        <label class="dec"><input type="checkbox"><div class="body"><div class="q">8 · repo 名与包名</div><div class="o">repo 已建 <code>AlphaForge</code>。Python 包名建议 <code>alphaforge</code>；请确认。</div><div class="rec">建议：包名 alphaforge</div></div></label>
+        <label class="dec"><input type="checkbox"><div class="body"><div class="q">9 · 缓存迁移与 MCP 凭据</div><div class="o">确认清空旧 <code>.cache</code>，缓存键前缀加 <code>market_id + caliber_version</code> 并改内容寻址；MCP API key 由 host 适配层从环境 / 密钥库读取，不写入产物 / 缓存键 / LLM 上下文。</div></div></label>
+      </div>
+    </section>
+
+    <!-- 13 risks -->
+    <section id="risks">
+      <h2><span class="n">13</span> 主要风险与缓解</h2>
+      <h3>平台层风险（Part I）</h3>
+      <table>
+        <thead><tr><th style="width:38%">风险</th><th>缓解</th></tr></thead>
+        <tbody>
+          <tr><td>第三方 Skill 进程内直接 import core 纯函数，绕过 dispatch 的计数与门控</td><td>capability-token：core 在 sealed 窗求值要求内核签发句柄，缺失即拒绝；第三方在沙箱 / 受限子进程，只能经 dispatch 受治理接口访问</td></tr>
+          <tr><td>“封闭段仅评一次”在拆成可单独调用的 Skills 后失去隐式保证</td><td>sealed-once 状态机：(panel_fingerprint, sealed_window, card_set_hash) 一次性消费记录持久化、跨进程生效；实现并测试前 MCP 不暴露 holdout 能力</td></tr>
+          <tr><td>供应商悄改模型 / 回填公司行动，使“可复现回测”静默漂移</td><td>内容寻址缓存 + 版本固化；replay 强制 offline；同键两哈希判口径变更，标 DATA_GAP 交 advisor，禁止静默覆盖</td></tr>
+          <tr><td>模型维前视：供应商情绪分 / IV / 希腊为当前模型对历史的回算</td><td>与时间维 PIT 分清；这类字段标“模型回算非历史真实可得值”，dossier 注明，不用“pit-safe 可入回测”措辞</td></tr>
+          <tr><td>引入 MCP SDK 破坏现有零重依赖、可独立运行的引擎核心</td><td>MCP 代码隔离在 <code>kernel/mcp/</code> 与 <code>providers/</code>，core 不 import；无 MCP 配置时回退内置爬虫 / 本地缓存，引擎仍可跑</td></tr>
+          <tr><td>治理数据经 Slack / Gmail / Drive 协作 MCP 外泄</td><td>分发的是已过门控的盘后产物；分发内容不得含 holdout 原始数据或 sealed 中间值；草稿优先、发送须人工确认</td></tr>
+        </tbody>
+      </table>
+      <h3>市场层风险（Part II）</h3>
+      <table>
+        <thead><tr><th style="width:38%">风险</th><th>缓解</th></tr></thead>
+        <tbody>
+          <tr><td>LULD / 熔断实现复杂度（滚动 reference + 时段 band；跨 symbol 全市场联动）</td><td>build_panel 先算市场级 halt 时段再广播；严格用当日实时指数不引入未来；真实 1min 未到位用占位 / 合成并标 DATA_GAP。</td></tr>
+          <tr><td>PIT 成分史外部依赖</td><td>LISTING_STATUS 逐日缓存建 survivorship-free 成分史；真实成分前退 ADV 近似并标注。</td></tr>
+          <tr><td>符号体系迁移触及缓存键</td><td>normalize_symbol 单点收敛；键加 <code>market_id + caliber_version</code> 前缀；迁移期清空旧缓存。</td></tr>
+          <tr><td>T+0 多次日内交易会计复杂</td><td>首轮仅单次日内；多次日内与日内净额列后续。</td></tr>
+          <tr><td>期权层工期挤占 / 定价数值正确性</td><td>首轮仅预留接口 + schema 占位排 P0-4 最后；put-call parity / 希腊有限差分单测 + Wolfram 双轨交叉校验。</td></tr>
+          <tr><td>Playwright 重型采集稳定性</td><td>沿用 scheduler 连续失败熔断 + captcha defer + 全局令牌桶限速 + cancel_check 可随时中止。</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+  </main>
+</div>
+
+<footer>AlphaForge · Trading Codex Plus · 美股 + 期权迁移计划 · 可评审稿 · 平台层由 7-agent 设计工作流（MCP 清单 + Codex 解剖 → 内核 / Skills / MCP / 内置爬虫四维度设计 → 对抗复审）产出并并入复审 must-fix · 市场层源 MIGRATION_PLAN_US.md</footer>
+
+<script>
+  const links=[...document.querySelectorAll('nav.toc a')];
+  const map=new Map(links.map(a=>[a.getAttribute('href').slice(1),a]));
+  const io=new IntersectionObserver((es)=>{
+    es.forEach(e=>{ if(e.isIntersecting){ links.forEach(l=>l.classList.remove('active')); const a=map.get(e.target.id); if(a)a.classList.add('active'); }});
+  },{rootMargin:'-18% 0px -72% 0px',threshold:0});
+  document.querySelectorAll('main section').forEach(s=>io.observe(s));
+</script>
+</body>
+</html>
