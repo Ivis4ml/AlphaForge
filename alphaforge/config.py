@@ -6,12 +6,35 @@
 
 from __future__ import annotations
 
+import os
+import sys
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+def _project_root() -> Path:
+    """打包（PyInstaller）后包资源解包在 ``sys._MEIPASS``（含 configs/ 与 apps/gui，只读）；
+    开发态为仓库根目录。"""
+    if getattr(sys, "frozen", False):
+        return Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+    return Path(__file__).resolve().parent.parent
+
+
+def _data_home() -> Path:
+    """可写工作区（runs/ 与 .cache/ 落在此）。打包后应用包只读，故运行产物写到用户目录。
+    优先级：env ALPHAFORGE_HOME > 打包态 ~/AlphaForge > 开发态仓库根。"""
+    env = os.environ.get("ALPHAFORGE_HOME")
+    if env:
+        return Path(env).expanduser()
+    if getattr(sys, "frozen", False):
+        return Path.home() / "AlphaForge"
+    return _project_root()
+
+
+PROJECT_ROOT = _project_root()
+DATA_HOME = _data_home()
 _DEFAULT_CONFIG = PROJECT_ROOT / "configs" / "default.toml"
 
 
@@ -191,4 +214,9 @@ def load_config(path: str | Path | None = None) -> AppConfig:
     _merge(cfg.risk_model, raw.get("risk_model", {}))
     _merge(cfg.capacity, raw.get("capacity", {}))
     _merge(cfg.sentiment, raw.get("sentiment", {}))
+    # 相对的缓存 / 数据路径解析到可写工作区 DATA_HOME（打包态应用包只读，须落用户目录）。
+    if not Path(cfg.data.cache_dir).is_absolute():
+        cfg.data.cache_dir = str(DATA_HOME / cfg.data.cache_dir)
+    if not Path(cfg.data.root).is_absolute():
+        cfg.data.root = str(DATA_HOME / cfg.data.root)
     return cfg

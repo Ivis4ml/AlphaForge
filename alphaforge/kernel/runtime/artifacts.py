@@ -11,10 +11,11 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from alphaforge.config import PROJECT_ROOT
+from alphaforge.config import DATA_HOME
 from alphaforge.core.utils import clean_floats, read_json, write_json
 
-RUNS_DIR = PROJECT_ROOT / "runs"
+# 运行产物写到可写工作区（打包态为 ~/AlphaForge，开发态为仓库根）。
+RUNS_DIR = DATA_HOME / "runs"
 
 
 class RunWriter:

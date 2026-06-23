@@ -34,8 +34,10 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
+import os
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 from alphaforge import __version__ as _PKG_VERSION
@@ -47,8 +49,9 @@ from alphaforge.kernel.runtime.artifacts import RUNS_DIR, list_runs, read_artifa
 
 log = get_logger("alphaforge.apps.server")
 
-# 静态 GUI 目录（构建产物或源文件均可放此处）。
-GUI_DIR = PROJECT_ROOT / "alphaforge" / "apps" / "gui"
+# 静态 GUI 目录（构建产物或源文件均可放此处）。打包态资源解包在 PROJECT_ROOT(=_MEIPASS)，
+# 也可由 ALPHAFORGE_GUI_DIST 显式覆盖（Electron 壳注入）。
+GUI_DIR = Path(os.environ.get("ALPHAFORGE_GUI_DIST") or (PROJECT_ROOT / "alphaforge" / "apps" / "gui"))
 
 # 产物名白名单（路径穿越安全）：仅这些 name 可经 /api/runs/<id>/artifact/<name> 读取。
 ARTIFACT_WHITELIST = frozenset({

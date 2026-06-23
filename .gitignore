@@ -13,6 +13,13 @@ __pycache__/
 build/
 dist/
 
+# 桌面打包产物（体积大，不入库）
+desktop/node_modules/
+desktop/engine-dist/
+desktop/.engine-build/
+desktop/dist/
+desktop/*.spec
+
 # 环境
 .venv/
 venv/

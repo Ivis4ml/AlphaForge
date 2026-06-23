@@ -74,6 +74,22 @@ GUI 仪表盘（零构建、零外部依赖、纯静态）提供：研究运行�
 单因子 IC 热力、治理门控、组合对比、Alpha/Beta 归因、评分卡、尽调报告、顾问评审、
 Fear & Greed 仪表与舆情摘要、Skills 与口径快照。
 
+## 桌面应用（macOS .dmg）
+
+`desktop/` 是一个 Electron 外壳：双击启动后用 PyInstaller 打出的**自包含引擎二进制**
+（内置 Python 运行时 + numpy/pandas/scipy/pyarrow + alphaforge 全包 + GUI + configs，无需目标机装 Python）
+拉起本地 HTTP 服务，等健康检查通过后加载 GUI 仪表盘。运行产物写到 `~/AlphaForge`。
+
+```bash
+cd desktop
+npm install                 # electron + electron-builder
+npm run dist                # build_engine.sh（PyInstaller）→ electron-builder --mac → .dmg
+# 产物：desktop/dist/AlphaForge-0.1.0-arm64.dmg
+```
+
+`npm start` 可在开发态直接运行（用源码 `python3 -m alphaforge.apps.cli serve`，免打包）。
+.dmg 未做 Apple 代码签名（无 Developer ID），首次打开需右键「打开」放行。
+
 ## eval 产物（runs/&lt;run_id&gt;/）
 
 每轮运行产出一组可复现 JSON 产物 + `events.jsonl` + `index.json`：

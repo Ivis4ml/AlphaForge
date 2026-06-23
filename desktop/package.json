@@ -1,0 +1,45 @@
+{
+  "name": "alphaforge-desktop",
+  "version": "0.1.0",
+  "description": "AlphaForge · Trading Codex Plus — Electron 桌面壳（启动本地 Python 引擎并加载界面）",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "test-launcher": "node test_launcher.js",
+    "build-engine": "bash build_engine.sh",
+    "dist": "bash build_engine.sh && electron-builder --mac"
+  },
+  "devDependencies": {
+    "electron": "^33.4.11",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.alphaforge.tradingcodex",
+    "productName": "AlphaForge",
+    "files": [
+      "main.js",
+      "preload.js",
+      "launcher.js",
+      "loading.html",
+      "error.html"
+    ],
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.finance"
+    },
+    "extraResources": [
+      {
+        "from": "engine-dist/alphaforge-engine",
+        "to": "engine",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "extraMetadata": {
+      "note": "dist 会先用 PyInstaller 打出自包含引擎二进制（无需目标机装 Python），再用 electron-builder 出 .dmg。GUI 与 configs 内置于引擎二进制；运行产物写到 ~/AlphaForge。"
+    }
+  }
+}
