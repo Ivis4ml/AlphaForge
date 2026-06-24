@@ -2,6 +2,7 @@
 // 可见性自适应轮询（弹层打开或有在途任务时更勤、隐藏退避）、请求序号防竞态、a11y。数据源 /api/runs
 // 已在 R15 由 _runs_with_jobs 合并在途 job，故无需额外 getJobs。始终保留 selectedRunId 占位项，切走可切回。
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { getRuns } from '../api';
 import type { RunSummary } from '../types';
 import { startAdaptivePoll } from '../livePolling';
@@ -47,6 +48,7 @@ const RunSelector: React.FC<RunSelectorProps> = ({ selectedRunId, onSelect }) =>
 
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
+  const popRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const itemRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const seqRef = useRef(0);
@@ -54,6 +56,18 @@ const RunSelector: React.FC<RunSelectorProps> = ({ selectedRunId, onSelect }) =>
   const runsRef = useRef(runs);
   openRef.current = open;
   runsRef.current = runs;
+
+  // 弹层经 portal 渲染到 document.body 并 fixed 定位，规避顶部 status-bar 的 overflow 裁剪
+  // （overflow-x:auto 会按规范把 overflow-y 也算作裁剪，导致绝对定位的下拉被截成一条缝——
+  //  这是从原 mfa 继承的既有缺陷：点了搜索栏没有下拉）。
+  const [anchor, setAnchor] = useState<{ top: number; left: number; width: number } | null>(null);
+  const place = () => {
+    const el = triggerRef.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    setAnchor({ top: r.bottom + 6, left: r.left, width: r.width });
+  };
+  const openPop = () => { place(); setOpen(true); };
 
   // 可见性自适应轮询 + 请求序号防竞态
   useEffect(() => {
@@ -76,14 +90,28 @@ const RunSelector: React.FC<RunSelectorProps> = ({ selectedRunId, onSelect }) =>
     return () => { alive = false; stop(); };
   }, []);
 
-  // 弹层外点关闭
+  // 弹层外点关闭（弹层已 portal 到 body，故需同时排除 popRef，否则点弹层内即被判为外点而关闭）
   useEffect(() => {
     if (!open) return undefined;
     const onDown = (e: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(e.target as Node)) { setOpen(false); setQuery(''); }
+      const t = e.target as Node;
+      if (rootRef.current?.contains(t) || popRef.current?.contains(t)) return;
+      setOpen(false); setQuery('');
     };
     document.addEventListener('mousedown', onDown);
     return () => document.removeEventListener('mousedown', onDown);
+  }, [open]);
+
+  // 打开时随祖先滚动 / 窗口缩放重新定位（fixed 弹层跟随触发器）
+  useEffect(() => {
+    if (!open) return undefined;
+    const onMove = () => place();
+    window.addEventListener('resize', onMove);
+    window.addEventListener('scroll', onMove, true);   // capture：兼顾内层可滚动祖先
+    return () => {
+      window.removeEventListener('resize', onMove);
+      window.removeEventListener('scroll', onMove, true);
+    };
   }, [open]);
 
   // 打开时聚焦搜索框
@@ -133,8 +161,8 @@ const RunSelector: React.FC<RunSelectorProps> = ({ selectedRunId, onSelect }) =>
         className="run-picker-trigger"
         aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={() => { if (open) { setOpen(false); setQuery(''); } else setOpen(true); }}
-        onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); setOpen(true); } }}
+        onClick={() => { if (open) { setOpen(false); setQuery(''); } else openPop(); }}
+        onKeyDown={(e) => { if (e.key === 'ArrowDown') { e.preventDefault(); openPop(); } }}
         title={current ? runTitle(current) : '选择运行'}
       >
         {curStatus && <span className={`rp-dot ${curStatus.cls}`}>{curStatus.dot}</span>}
@@ -142,8 +170,14 @@ const RunSelector: React.FC<RunSelectorProps> = ({ selectedRunId, onSelect }) =>
         <span className="run-picker-caret">▾</span>
       </button>
 
-      {open && (
-        <div className="run-picker-pop" role="dialog" aria-label="选择运行">
+      {open && createPortal(
+        <div
+          className="run-picker-pop"
+          role="dialog"
+          aria-label="选择运行"
+          ref={popRef}
+          style={anchor ? { position: 'fixed', top: anchor.top, left: anchor.left } : undefined}
+        >
           <input
             ref={inputRef}
             className="run-picker-search"
@@ -197,7 +231,8 @@ const RunSelector: React.FC<RunSelectorProps> = ({ selectedRunId, onSelect }) =>
               );
             })}
           </div>
-        </div>
+        </div>,
+        document.body,
       )}
     </div>
   );
