@@ -329,6 +329,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(self._config())
         if path == "/api/toolkit":
             return self._send(self._toolkit())
+        if path == "/api/skills":
+            return self._send(self._skills())
         if path == "/api/jobs":
             with _JOBS_LOCK:
                 return self._send(list(_JOBS.values()))
@@ -386,6 +388,30 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as e:  # noqa: BLE001
             cache = {"error": str(e)}
         return {"tools": list(TOOL_REGISTRY), "caliber": caliber(cfg), "llm_cache": cache}
+
+    def _skills(self) -> list[dict]:
+        """一方 Skill 登记（只读）：name / kind / owner / touches_sealed / counts_dsr / description。"""
+        try:
+            from alphaforge.kernel.skills import SkillRegistry, load_first_party
+
+            reg = SkillRegistry()
+            load_first_party(reg)
+            out = []
+            for name in reg.list():
+                d = reg.get(name)
+                g = getattr(d, "guardrails", {}) or {}
+                out.append({
+                    "name": name,
+                    "kind": getattr(d, "kind", ""),
+                    "owner": getattr(d, "owner", "first-party"),
+                    "touches_sealed": g.get("touches_sealed"),
+                    "counts_dsr": bool((g.get("trial_budget") or {}).get("planned")),
+                    "description": getattr(d, "description", ""),
+                })
+            return out
+        except Exception as e:  # noqa: BLE001
+            log.warning("skills 列举失败：%s", e)
+            return []
 
     def _runs_with_jobs(self) -> list[dict]:
         """合并已完成运行（磁盘 index.json）与在途任务（_JOBS：running/queued/error/cancelled）。

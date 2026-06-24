@@ -49,7 +49,9 @@ def test_server_endpoints():
     assert health["ok"] is True
 
     config = _get("/api/config")
-    assert "market_id" in config
+    # 服务端为原 mfa server 的忠实移植，/api/config 返回 caliber_version/benchmark/models 等
+    # （供继承的 React GUI 消费），不含 market_id。
+    assert "caliber_version" in config and "benchmark" in config and "models" in config
 
     skills = _get("/api/skills")
     assert isinstance(skills, list)

@@ -57,10 +57,7 @@ def build_panel(
     """
     spec = get_market(cfg.market.market_id)
     if source is None:
-        if getattr(cfg.data, "synthetic", True):
-            source = SyntheticUsSource(cfg)
-        else:  # pragma: no cover - 真实供应商接入后由 kernel 注入
-            raise RuntimeError("cfg.data.synthetic=False 时须显式传入真实数据源 source。")
+        source = _default_source(cfg, start, end)
 
     resolution = str(cfg.data.resolution)
 
@@ -217,6 +214,37 @@ def build_panel(
 # ----------------------------------------------------------------------------
 # 辅助
 # ----------------------------------------------------------------------------
+
+
+def _default_source(cfg, start: str, end: str) -> DataSource:
+    """选默认数据源：优先真实 DB（cfg.data.prefer_db 且 DB 在区间内有数据），否则合成数据。
+
+    使真实分钟数据落库后，``build_panel`` 自动改读 DB，代码路径与合成态完全一致；DB 空时
+    无缝回退合成数据，保证离线可跑。显式传入 ``source`` 可绕过本选择。
+    """
+    from pathlib import Path as _P
+
+    prefer_db = getattr(cfg.data, "prefer_db", True)
+    db_dir = getattr(cfg.data, "db_dir", None)
+    if prefer_db and db_dir and _P(db_dir).exists():
+        try:
+            from alphaforge.providers.db.minute_db import MinuteDB
+            from alphaforge.providers.db.source import DbMinuteSource
+
+            db = MinuteDB(db_dir)
+            st = db.stats()
+            if (st.get("n_bars") or 0) > 0:
+                # 仅当 DB 在请求区间内确有交易日才用之，否则回退合成（避免空读）
+                tds = [d for d in db.trading_days(start, end)] if hasattr(db, "trading_days") else []
+                if tds:
+                    get_logger("alphaforge.providers.panel").info(
+                        "build_panel 数据源：DB（%d bar，区间 %d 交易日）", st.get("n_bars"), len(tds))
+                    return DbMinuteSource(db)
+        except Exception as e:  # pragma: no cover - DB 不可用时静默回退合成
+            get_logger("alphaforge.providers.panel").warning("DB 数据源不可用，回退合成：%s", e)
+    if getattr(cfg.data, "synthetic", True):
+        return SyntheticUsSource(cfg)
+    raise RuntimeError("cfg.data.synthetic=False 且 DB 无数据时须显式传入真实数据源 source。")
 
 
 def _candidate_or_all(source: DataSource, symbols, spec, dates: list[str]) -> list[str]:

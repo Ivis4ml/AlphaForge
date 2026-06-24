@@ -3,6 +3,8 @@ runs/
 .cache/
 .llm_cache/
 alpha_store/
+db/
+data/
 
 # Python
 __pycache__/

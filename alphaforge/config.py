@@ -55,9 +55,12 @@ class DataConfig:
     minute_dir: str = "minute"
     daily_dir: str = "daily"
     cache_dir: str = ".cache/panel"
+    db_dir: str = "db"                 # 时序库根（分区 Parquet 分钟存储 + 可选 DuckDB 查询层）
     resolution: str = "1min"           # 美股以 1min 为目标分辨率
     synthetic: bool = True             # 无真实供应商时用合成 US 数据，保证可离线端到端运行
     synthetic_seed: int = 20260618
+    prefer_db: bool = True             # DB 在区间内有真实数据时优先读 DB，否则回退合成
+    ingest_provider: str = "mock"      # 默认采集供应商：mock | alpaca | polygon | alpha_vantage
 
 
 @dataclass
@@ -230,4 +233,6 @@ def load_config(path: str | Path | None = None) -> AppConfig:
         cfg.data.cache_dir = str(DATA_HOME / cfg.data.cache_dir)
     if not Path(cfg.data.root).is_absolute():
         cfg.data.root = str(DATA_HOME / cfg.data.root)
+    if not Path(cfg.data.db_dir).is_absolute():
+        cfg.data.db_dir = str(DATA_HOME / cfg.data.db_dir)
     return cfg

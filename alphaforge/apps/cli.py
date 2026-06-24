@@ -233,6 +233,67 @@ def cmd_doctor(args) -> int:
     return 0 if ok else 1
 
 
+def cmd_ingest(args) -> int:
+    """回填真实分钟数据到 DB（断点续传，幂等）。
+
+    在你本机用你的 API key 运行：
+      ALPACA_API_KEY_ID=.. ALPACA_API_SECRET_KEY=.. alphaforge ingest --provider alpaca --universe major --start-month 2018-01 --end-month 2025-06
+      POLYGON_API_KEY=.. alphaforge ingest --provider polygon --universe russell1000 --start-month 2015-01 --end-month 2025-06
+    此沙箱无外网/无 key，用 --provider mock 可验证全链路（合成数据落库）。
+    """
+    from alphaforge.providers.db.minute_db import MinuteDB
+    from alphaforge.providers.ingest.clients import make_provider
+    from alphaforge.providers.ingest.ingester import Ingester
+    from alphaforge.providers.ingest.universe import load_universe
+
+    try:
+        from alphaforge.providers.crawlers.infra.rate_limiter import RateLimiter
+    except Exception:  # pragma: no cover
+        RateLimiter = None  # type: ignore
+
+    cfg = load_config(args.config)
+    provider_name = args.provider or cfg.data.ingest_provider
+    pkw = {"seed": 1} if provider_name == "mock" else {}
+    provider = make_provider(provider_name, **pkw)
+    if not provider.available():
+        print(f"[警告] provider={provider_name} 不可用（缺 API key 或外网）。"
+              "\n  Alpaca:  设 ALPACA_API_KEY_ID / ALPACA_API_SECRET_KEY（免费档 IEX，2016+）"
+              "\n  Polygon: 设 POLYGON_API_KEY（REST）或 POLYGON_S3_* （flat-file 批量回填，推荐）"
+              "\n  或用 --provider mock 验证全链路。")
+        if provider_name != "mock":
+            return 2
+    syms = _symbols(args.symbols) or load_universe(args.universe)
+    qps = float(args.qps)
+    rl = RateLimiter(qps=qps) if (RateLimiter and qps > 0) else None
+    db = MinuteDB(cfg.data.db_dir)
+    ing = Ingester(db, provider, rate_limiter=rl)
+
+    def on_progress(done, total, sym, month, status):
+        if done == 1 or done % 25 == 0 or done == total:
+            print(f"  [{done}/{total}] {sym} {month} -> {status}")
+
+    print(f"开始采集 provider={provider_name} 标的={len(syms)} 月={args.start_month}..{args.end_month} "
+          f"qps={qps} db={cfg.data.db_dir}")
+    summary = ing.backfill(syms, args.start_month, args.end_month, resume=not args.no_resume,
+                           extended_hours=args.extended_hours, on_progress=on_progress,
+                           ingested_utc=args.ingested_utc)
+    _dump({"provider": provider_name, "n_symbols": len(syms), **summary, "db": db.stats()})
+    return 0
+
+
+def cmd_db(args) -> int:
+    """DB 状态 / 统计 / 标的列表。"""
+    from alphaforge.providers.db.minute_db import MinuteDB
+
+    cfg = load_config(args.config)
+    db = MinuteDB(cfg.data.db_dir)
+    if args.action == "symbols":
+        _dump(db.symbols())
+    else:
+        _dump({"db_dir": cfg.data.db_dir, **db.stats()})
+    return 0
+
+
 # ===========================================================================
 # 入口
 # ===========================================================================
@@ -290,6 +351,26 @@ def main(argv: list[str] | None = None) -> int:
     p.set_defaults(func=cmd_serve, config=None)
 
     sub.add_parser("doctor", help="环境与数据自检").set_defaults(func=cmd_doctor, config=None)
+
+    p = sub.add_parser("ingest", help="回填真实分钟数据到 DB（断点续传）")
+    p.add_argument("--provider", default=None,
+                   help="mock | alpaca | polygon | alpha_vantage（缺省取 cfg.data.ingest_provider）")
+    p.add_argument("--universe", default="major",
+                   help="股票池：major|sp500|nasdaq100|russell1000|etfs|megacaps")
+    p.add_argument("--symbols", default=None, help="逗号分隔标的（覆盖 --universe）")
+    p.add_argument("--start-month", default="2018-01", help="起始月 YYYY-MM")
+    p.add_argument("--end-month", default="2025-06", help="结束月 YYYY-MM")
+    p.add_argument("--qps", default="2.0", help="限速（每秒请求数）")
+    p.add_argument("--extended-hours", action="store_true", help="含盘前盘后")
+    p.add_argument("--no-resume", action="store_true", help="不跳过已完成 (symbol,month)")
+    p.add_argument("--ingested-utc", default=None, help="固定入库时间戳（测试可复现用）")
+    p.add_argument("--config", default=None)
+    p.set_defaults(func=cmd_ingest)
+
+    p = sub.add_parser("db", help="DB 状态 / 统计 / 标的列表")
+    p.add_argument("action", choices=["stats", "symbols"], help="stats | symbols")
+    p.add_argument("--config", default=None)
+    p.set_defaults(func=cmd_db)
 
     args = parser.parse_args(argv)
     if not hasattr(args, "config"):
