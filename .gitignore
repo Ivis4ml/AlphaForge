@@ -13,6 +13,10 @@ __pycache__/
 build/
 dist/
 
+# GUI 构建产物与依赖（不入库；源码入库）
+alphaforge/apps/gui/node_modules/
+alphaforge/apps/gui/dist/
+
 # 桌面打包产物（体积大，不入库）
 desktop/node_modules/
 desktop/engine-dist/

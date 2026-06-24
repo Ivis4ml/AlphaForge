@@ -130,3 +130,129 @@ def run_36_combo(
         "ic_table": ic_table,
         "ic_timeseries": ic_timeseries,
     }
+
+
+def capture_trade_tape(
+    panel: pd.DataFrame,
+    factor_col: str,
+    buy_time: str,
+    sell_time: str,
+    top_quantile: float,
+    direction: int = 1,
+    sell_postpone: bool = True,
+    name_map: dict[str, str] | None = None,
+    max_days: int = 40,
+    max_positions: int = 12,
+    max_blocked: int = 6,
+    cost: CostModel | None = None,
+    sell_date_map: dict[str, str] | None = None,
+    sell_minute: str | None = None,
+) -> dict:
+    """逐日逐票还原"买入→持有→次日卖出"的真实交易序列，供前端做可交互动画。
+
+    关键性质（对应 leader 意见"卖出 conditioned on 买入"）：
+    - 只有在买点【可买】（buy_ok：未涨停封板）且因子有值的票才进入候选集合 elig；
+      涨停封板的票根本不进篮子，因此也不会有卖出与收益——卖出严格依赖买入成立。
+    - 卖点跌停封板（sell_ok=False）时按 sell_postpone 顺延到当日下一个可成交 bar；
+      仍不可成交则记为 unfilled（无收益）。
+    - 另外单列出"想买但因涨停被禁"的高分票，直观展示禁买如何改变可成交篮子。
+
+    sell_date_map：买入交易日 -> 卖出交易日的结算锚点映射。None 时回落到 ``next_day_map``
+        （A 股 T+1 次日映射），保数值口径不变；美股 T+0 由调用方传 ``same_day_map``。
+    sell_minute：卖点分钟覆盖。None 时卖点用 ``sell_time``（A 股次日同点）；美股盘中/收盘
+        退出由调用方传统一卖点分钟。
+    """
+    panel = panel.sort_values(["symbol", "trade_date", "minute_index"]).copy()
+    panel["_sell_fill"] = _sell_postpone_price(panel)
+    name_map = name_map or {}
+    if sell_date_map is None:
+        sell_date_map = next_day_map(sorted(panel["trade_date"].unique()))
+
+    buy = panel.loc[panel["minute"].eq(buy_time), ["trade_date", "symbol", factor_col, "close_adj", "buy_ok"]].copy()
+    buy = buy.rename(columns={"close_adj": "buy_close_adj"})
+    buy["sell_date"] = buy["trade_date"].map(sell_date_map)
+    buy = buy[buy["sell_date"].notna()]
+    buy["score"] = buy[factor_col] * direction
+    buy["buy_ok_b"] = buy["buy_ok"].fillna(False).astype(bool)
+    buy["eligible_buy"] = buy["buy_ok_b"] & buy[factor_col].notna()
+    # 在全体买点样本上排名，用于识别"想买但禁买"的高分票
+    buy["rank_all"] = buy.groupby("trade_date")["score"].rank(pct=True, method="first")
+
+    elig = buy[buy["eligible_buy"]].copy()
+    elig["rank_pct"] = elig.groupby("trade_date")["score"].rank(pct=True, method="first")
+
+    # 卖点分钟可被 sell_minute 覆盖：选取 (sell_minute or sell_time) 对应的卖出 bar。
+    sell = panel.loc[panel["minute"].eq(sell_minute or sell_time)].rename(
+        columns={"trade_date": "sell_date", "close_adj": "sell_close_at_t",
+                 "sell_ok": "sell_ok_t", "_sell_fill": "sell_fill_t"}
+    )[["sell_date", "symbol", "sell_close_at_t", "sell_ok_t", "sell_fill_t"]]
+    merged = elig.merge(sell, on=["sell_date", "symbol"], how="left")
+    sell_ok_b = merged["sell_ok_t"].fillna(False).astype(bool)
+    postponed_price = merged["sell_fill_t"] if sell_postpone else np.nan
+    merged["sell_eff"] = np.where(sell_ok_b, merged["sell_close_at_t"], postponed_price)
+    merged["sell_status"] = np.where(
+        sell_ok_b, "normal", np.where(pd.notna(merged["sell_eff"]), "postponed", "unfilled"))
+    merged["ret"] = merged["sell_eff"] / merged["buy_close_adj"] - 1
+
+    picked = merged[merged["rank_pct"] >= (1 - top_quantile)].copy()
+    blocked = buy[(~buy["buy_ok_b"]) & buy[factor_col].notna() & (buy["rank_all"] >= (1 - top_quantile))]
+
+    keep_dates = sorted(picked["trade_date"].unique())
+    if len(keep_dates) > max_days:
+        keep_dates = keep_dates[-max_days:]
+
+    days_out: list[dict] = []
+    for d in keep_dates:
+        day_pick = picked[picked["trade_date"].eq(d)].sort_values("rank_pct", ascending=False)
+        day_full = buy[buy["trade_date"].eq(d)]
+        sold = day_pick[day_pick["ret"].notna()]
+        positions = [{
+            "symbol": r["symbol"], "name": name_map.get(r["symbol"], r["symbol"]),
+            "rank_pct": round(float(r["rank_pct"]), 4),
+            "buy_price": _f(r["buy_close_adj"]), "sell_price": _f(r["sell_eff"]),
+            "ret": _f(r["ret"]), "sell_status": r["sell_status"],
+        } for _, r in day_pick.head(max_positions).iterrows()]
+        blk = blocked[blocked["trade_date"].eq(d)].sort_values("rank_all", ascending=False).head(max_blocked)
+        blocked_examples = [{"symbol": r["symbol"], "name": name_map.get(r["symbol"], r["symbol"]),
+                             "reason": "涨停封板，禁买"} for _, r in blk.iterrows()]
+        days_out.append({
+            "trade_date": d, "sell_date": sell_date_map.get(d),
+            "n_universe": int(len(day_full)),
+            "n_blocked_buy": int((~day_full["buy_ok_b"]).sum()),
+            "n_picked": int(len(day_pick)),
+            "n_sold": int(len(sold)),
+            "n_postponed": int((day_pick["sell_status"] == "postponed").sum()),
+            "n_unfilled": int((day_pick["sell_status"] == "unfilled").sum()),
+            "portfolio_return": _f(sold["ret"].mean()) if len(sold) else None,
+            "positions": positions,
+            "blocked_buy_examples": blocked_examples,
+        })
+
+    rc = (cost or DEFAULT_COST).roundtrip
+    rets = picked["ret"].dropna()
+    net = rets - rc
+    return {
+        "factor": factor_col, "direction": int(direction),
+        "buy_time": buy_time, "sell_time": sell_time, "top_quantile": top_quantile,
+        "sell_postpone": sell_postpone, "n_days": len(days_out),
+        "cost_bps": round(rc * 1e4, 2),
+        "overall": {
+            "mean_return": _f(rets.mean()) if len(rets) else None,
+            "net_mean_return": _f(net.mean()) if len(rets) else None,
+            "win_rate": _f((rets > 0).mean()) if len(rets) else None,
+            "net_win_rate": _f((net > 0).mean()) if len(rets) else None,
+            "avg_holdings": _f(picked.groupby("trade_date").size().mean()) if len(picked) else None,
+            "total_trades": int(len(rets)),
+        },
+        "days": days_out,
+    }
+
+
+def heatmap_matrix(combo_summary: list[dict], top_quantile: float, value_key: str = "mean_return") -> dict:
+    """把 combo_summary 透视成 6x6 热力图矩阵（买点×卖点）。"""
+    sub = [r for r in combo_summary if r["top_quantile"] == top_quantile]
+    buys = sorted({r["buy_time"] for r in sub})
+    sells = sorted({r["sell_time"] for r in sub})
+    lookup = {(r["buy_time"], r["sell_time"]): r.get(value_key) for r in sub}
+    matrix = [[lookup.get((b, s)) for s in sells] for b in buys]
+    return {"buy_times": buys, "sell_times": sells, "matrix": matrix, "value_key": value_key, "top_quantile": top_quantile}

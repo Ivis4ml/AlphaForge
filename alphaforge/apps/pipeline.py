@@ -75,7 +75,7 @@ def run_pipeline(
     symbols: list[str] | None = None,
     run_id: str | None = None,
     max_factors: int | None = None,
-    with_experiments: bool = False,
+    with_experiments: bool = True,
     use_llm: bool = False,
     with_sentiment: bool = True,
 ) -> str:
@@ -87,7 +87,7 @@ def run_pipeline(
         symbols: 显式标的列表；None 时由 spec.universe 选池。
         run_id: 运行标识；None 时由 (start, end) + 进程内计数派生（确定性）。
         max_factors: 单因子评估纳入的因子数上限（默认 8，控制离线快速跑通）。
-        with_experiments: 预留实验位（AlphaForge 暂无实验模块，置 False 时不声明实验产物）。
+        with_experiments: True（默认，GUI 期望实验产物）时跑四实验 + 消融，写 experiments/exp1..exp4 + ablation。
         use_llm: True 时启用配置 provider；False（默认）强制 offline 确定性 provider，离线可复现。
         with_sentiment: True 时跑舆情阶段（新闻 digest + Fear&Greed + 注册情绪因子）。
 
@@ -144,6 +144,8 @@ def run_pipeline(
     gov: dict = {}
     sig: dict = {}
     port: dict = {}
+    agent_out: dict = {}
+    tape: dict = {}
     state: dict = {}
     attribution: dict = {}
     sc: dict = {}
@@ -236,8 +238,9 @@ def run_pipeline(
 
         if fm is None:
             # 因子矩阵失败：后续阶段无可用矩阵，写最小索引后安全返回（不抛）。
+            # 实验未跑，索引以 with_experiments=False 声明，避免出现指向缺失实验产物的空视图。
             return _finalize_index(writer, run_id, cfg, start, end, meta, factor_ids, ranking,
-                                   top_fid, counter, advisor, stage_errors, with_experiments,
+                                   top_fid, counter, advisor, stage_errors, False,
                                    with_sentiment, note="因子矩阵不可用，后续阶段跳过。")
 
         # 6) 单因子评估：36 组合（美股 T+0 结算锚点）
@@ -307,7 +310,7 @@ def run_pipeline(
         # 10) 市场状态识别（regime）
         emit("tool", "市场状态识别", phase="市场状态", method="daily_market_state",
              thinking="按波动 / 趋势 / 宽度给每天打 regime 标签，检查因子在不同状态下的 IC 稳定性。")
-        state = _record("market_state", _safe("market_state", lambda: _market_state(fm, single)))
+        state = _record("market_state", _safe("market_state", lambda: _market_state(fm, single, cfg)))
         writer.write("market_state", state)
         emit("result", "状态分层完成", phase="市场状态", artifact={"type": "market_state", "ref": "market_state"})
 
@@ -341,6 +344,18 @@ def run_pipeline(
                      phase="可投资性评分卡", level=_lvl,
                      metrics={"整体": sc.get("overall_color"), "过门控(FDR-NW)": sc.get("gated_fdr_nw")},
                      artifact={"type": "scorecard", "ref": "scorecard"})
+
+        # 12.5) 因子搜寻 Agent（逐轮事件在 loop.py 内发出；非封闭段，不接 ledger/gate）
+        events.check_cancel()
+        emit("phase", "因子搜寻 Agent", phase="搜寻 Agent",
+             thinking="在基因子上提议变体 → 预筛 → 评估 IC → 留优迭代 → 方向归一组合，自身可在发现上复合（美股 T+0 IC 口径）。")
+        agent_out = _record("agent_search", _safe(
+            "agent_search", lambda: _agent_search(fm, registry, cfg, factor_ids, rep_buy, rep_sell, plan)))
+        writer.write("agent_search", agent_out)
+        if isinstance(agent_out, dict) and not agent_out.get("error"):
+            emit("result", "搜寻完成", phase="搜寻 Agent", level="good",
+                 metrics={"发现候选数": agent_out.get("n_discovered")},
+                 artifact={"type": "agent_search", "ref": "agent_search"})
 
         # 13) 因子发现（密封评估，sealed-once 接线：ledger + gate）
         events.check_cancel()
@@ -401,6 +416,51 @@ def run_pipeline(
                  metrics={"单因子": cc.get("single"), "GRPO 组合": cc.get("grpo"), "MCTS 组合": cc.get("mcts")},
                  artifact={"type": "factor_export", "ref": "factor_export"})
 
+        # 16.5) 交易动画（多策略选择卡）：单因子(过门控/最强) + GRPO/MCTS 组合各还原 买入→持有→次日卖出。
+        emit("tool", "还原买入 → 持有 → 当日卖出（多策略）", phase="交易明细", method="capture_trade_tape",
+             thinking="把每个找到的策略（单因子与组合）变成可执行交易序列，做成选择卡供挑选回看；美股 T+0 当日结算。")
+        tape = _record("trade_tape", _safe(
+            "trade_tape", lambda: _trade_tapes(fm, registry, cfg, gated, ranking, combo, rep_buy, rep_sell, plan, sell_postpone)))
+        writer.write("trade_tape", tape)
+        if isinstance(tape, dict) and tape.get("tapes"):
+            emit("result", "交易序列就绪（多策略）", phase="交易明细", level="good",
+                 metrics={"可选策略数": len(tape["tapes"]), "默认": (tape.get("primary_label") or "")},
+                 artifact={"type": "trade_tape", "ref": "trade_tape"})
+
+        # 16.7) 受控实验与消融（四实验 + ablation）：GUI 实验视图读 experiments/exp1..exp4 + ablation。
+        if with_experiments:
+            events.check_cancel()
+            from alphaforge.apps.experiments import (
+                ablation,
+                exp1_llm_improve,
+                exp2_dynamic_exit,
+                exp3_multifactor,
+                exp4_sentiment,
+            )
+            emit("tool", "对照实验与消融", phase="实验", method="exp1-4 + ablation",
+                 thinking="实验一 LLM 改进因子、实验二动态卖出、实验三多因子组合、实验四舆情；消融看各成分边际贡献。")
+            # A/B 实验保留两种搜索各自找到的组合：each 标注来源（__src），both 各取 top2、单模式 top3。
+            _exp2_combos = [dict(c, __src=src) for src, c in _pick_combos(combo)]
+            writer.write_experiment("exp1", _record("exp1", _safe(
+                "exp1", lambda: exp1_llm_improve.run_exp1(fm, registry, cfg, rep_buy, rep_sell))))
+            events.check_cancel()
+            writer.write_experiment("exp2", _record("exp2", _safe(
+                "exp2", lambda: exp2_dynamic_exit.run_exp2(
+                    fm, registry, cfg, factor_ids[:6], rep_buy, rep_sell,
+                    combos=_exp2_combos, combo_src=_combo_source(combo)))))
+            events.check_cancel()
+            writer.write_experiment("exp3", _record("exp3", _safe(
+                "exp3", lambda: exp3_multifactor.run_exp3(fm, registry, cfg, rep_buy, rep_sell))))
+            events.check_cancel()
+            writer.write_experiment("exp4", _record("exp4", _safe(
+                "exp4", lambda: exp4_sentiment.run_exp4(start, end, cfg=cfg))))
+            events.check_cancel()
+            writer.write_experiment("ablation", _record("ablation", _safe(
+                "ablation", lambda: ablation.run_ablation(
+                    fm, registry, cfg, top_fid or (factor_ids[0] if factor_ids else "rev_20b"), rep_buy, rep_sell))))
+            emit("result", "实验完成", phase="实验", level="good",
+                 artifact={"type": "experiments", "ref": "experiments/exp1"})
+
         # 17) 可审计尽调报告（纯只读聚合 + Markdown）
         from alphaforge.core.report.dossier_report import build_dossier
         _ct_before_dossier = counter.total
@@ -425,7 +485,7 @@ def run_pipeline(
         advisor = _record("advisor_review", _safe("advisor_review", lambda: build_advisor_review(
             manifest=manifest_obj, data_quality=dq, single_factor=single, governance=gov,
             significance=sig, portfolio=port, alpha_beta=attribution, scorecard=sc,
-            candidate_comparison=cmp_out, discovery=disc, factor_combo=combo,
+            candidate_comparison=cmp_out, discovery=disc, factor_combo=combo, trade_tape=tape,
             dossier_report=dossier, event_audit=events.read_events(sink.path))))
         if counter.total != _ct_before_advisor:
             log.warning("advisor 评审改变了试验计数 %d->%d（应为纯聚合）", _ct_before_advisor, counter.total)
@@ -580,7 +640,7 @@ def _factors(cfg, panel, registry, max_factors, standardize_cross_section, neutr
 
 def _single_factor_eval(fm, registry, cfg, factor_ids, buy_times, rep_buy, rep_sell, plan, sell_postpone, counter) -> dict:
     """对每个因子跑 36 组合（美股 T+0 结算锚点），按 |rank_ic| 排名。"""
-    from alphaforge.core.backtest.combos import run_36_combo
+    from alphaforge.core.backtest.combos import heatmap_matrix, run_36_combo
 
     sell_date_map = plan.sell_date_map if plan is not None else None
     sell_minute = plan.sell_minute if plan is not None else None
@@ -614,6 +674,15 @@ def _single_factor_eval(fm, registry, cfg, factor_ids, buy_times, rep_buy, rep_s
             "overall": overall,
             "ic_table": res["ic_table"],
             "ic_timeseries_repr": res["ic_timeseries"].get(f"{rep_buy}->{rep_sell}", []),
+            # IC/收益热力图（买点×卖点）：GUI 单因子视图据此渲染热力图（移植自 mfa._single_factor_eval）。
+            # net_return 为扣成本净收益，ic 直接由 ic_table 透视，避免再调一次 heatmap_matrix。
+            "heatmaps": {
+                "return_top10": heatmap_matrix(res["combo_summary"], 0.10, "mean_return"),
+                "net_return_top10": heatmap_matrix(res["combo_summary"], 0.10, "net_mean_return"),
+                **{f"return_top{int(q * 100)}": heatmap_matrix(res["combo_summary"], q, "mean_return")
+                   for q in cfg.backtest.top_quantiles if q != 0.10},
+                "ic": _ic_heatmap(res["ic_table"]),
+            },
             "combo_summary": res["combo_summary"],
         }
         ranking.append({"factor_id": fid, "category": spec.category, "horizon_class": spec.horizon_class,
@@ -623,6 +692,15 @@ def _single_factor_eval(fm, registry, cfg, factor_ids, buy_times, rep_buy, rep_s
             "eval_combo_repr": {"buy_time": rep_buy, "sell_time": rep_sell},
             "settlement": (plan.as_dict() if plan is not None else None),
             "caveat": "美股 T+0 结算锚点（当日卖出映射 + 卖点分钟）；设计文档无实测值，以下为合成数据复现结果。"}
+
+
+def _ic_heatmap(ic_table: list[dict]) -> dict:
+    """把 ic_table 透视成买点×卖点 RankIC 热力图（移植自 mfa._ic_heatmap）。"""
+    buys = sorted({r["buy_time"] for r in ic_table})
+    sells = sorted({r["sell_time"] for r in ic_table})
+    lookup = {(r["buy_time"], r["sell_time"]): r.get("rank_ic") for r in ic_table}
+    return {"buy_times": buys, "sell_times": sells,
+            "matrix": [[lookup.get((b, s)) for s in sells] for b in buys], "value_key": "rank_ic"}
 
 
 def _governance(fm, registry, single, factor_ids, cfg, rep_buy, rep_sell, counter) -> dict:
@@ -734,8 +812,67 @@ def _portfolio(fm, registry, cfg, top_fid, rep_buy, rep_sell, plan, sell_postpon
     return out
 
 
-def _market_state(fm, single) -> dict:
-    """逐日 regime + 对 top 因子的 regime-conditioned IC + 脆弱性诊断。"""
+def _attach_beta_column(fm, cfg, index_code=None):
+    """把市场 beta 作为风格列 _sty_beta 合并进因子矩阵（按 symbol-date 广播到分钟）。返回 (fm, meta)。
+
+    beta 由 risk_model.compute_rolling_beta（滚动 PIT 回归 + 截面中位数填补）给出，恒无 NaN。
+    若 fm 已含 _sty_beta（前置阶段已挂）则直接复用，不重复计算。
+    移植自 mfa._attach_beta_column；合成数据上 risk_model 失败时返回 {attached: False, error}，调用方据此降级。
+    """
+    from alphaforge.providers.data.risk_model import compute_rolling_beta
+
+    if "_sty_beta" in fm.columns:
+        return fm, {"attached": True, "cached_in_fm": True}
+    dates_fm = sorted(fm["trade_date"].unique())
+    syms_fm = sorted(fm["symbol"].unique())
+    if not dates_fm or not syms_fm:
+        return fm, {"attached": False, "reason": "空面板"}
+    try:
+        bt = compute_rolling_beta(cfg, syms_fm, dates_fm, index_code=index_code)
+    except Exception as e:  # noqa: BLE001
+        return fm, {"attached": False, "error": str(e)}
+    merged = fm.merge(bt[["symbol", "trade_date", "beta"]].rename(columns={"beta": "_sty_beta"}),
+                      on=["symbol", "trade_date"], how="left")
+    hit = float(merged["_sty_beta"].notna().mean()) if len(merged) else 0.0
+    merged["_sty_beta"] = merged["_sty_beta"].fillna(1.0)   # 兜底；compute_rolling_beta 已补全，正常 hit≈1
+    if hit <= 0.0:
+        return fm, {"attached": False, "reason": "beta 合并命中为 0（数据缺口）", "merge_hit_ratio": 0.0}
+    meta = {"attached": True, "index_code": index_code or cfg.market.benchmark,
+            "imputed_ratio": round(float(bt["beta_imputed"].mean()), 4) if "beta_imputed" in bt.columns else None,
+            "merge_hit_ratio": round(hit, 4)}
+    return merged, meta
+
+
+def _attach_pc_columns(fm, cfg):
+    """把统计协方差方向(PCA)载荷作为风格列 _sty_pc1.._sty_pcK 合并进面板。返回 (fm, pc_cols, meta)。
+
+    载荷由 risk_model.compute_statistical_loadings（trailing PIT PCA + 周期重估前向填充 + 填 0）给出，恒无 NaN。
+    统计 PC 非基本面行业/市值（DATA_GAP）；仅作市场状态/压力测试诊断。移植自 mfa._attach_pc_columns。
+    """
+    from alphaforge.providers.data.risk_model import compute_statistical_loadings
+
+    dates_fm = sorted(fm["trade_date"].unique())
+    syms_fm = sorted(fm["symbol"].unique())
+    if not dates_fm or not syms_fm:
+        return fm, [], {"attached": False, "reason": "空面板"}
+    try:
+        ld, meta = compute_statistical_loadings(cfg, syms_fm, dates_fm)
+    except Exception as e:  # noqa: BLE001
+        return fm, [], {"attached": False, "error": str(e)}
+    if not meta.get("available"):
+        return fm, [], {**meta, "attached": False}
+    pc_src = [c for c in ld.columns if c.startswith("pc")]
+    pc_cols = [f"_sty_{c}" for c in pc_src]
+    ren = {c: f"_sty_{c}" for c in pc_src}
+    merged = fm.merge(ld[["symbol", "trade_date", *pc_src]].rename(columns=ren),
+                      on=["symbol", "trade_date"], how="left")
+    for c in pc_cols:
+        merged[c] = merged[c].fillna(0.0)   # 兜底；compute_statistical_loadings 已填 0，正常无缺
+    return merged, pc_cols, {**meta, "attached": True, "pc_cols": pc_cols}
+
+
+def _market_state(fm, single, cfg=None) -> dict:
+    """逐日 regime + 对 top 因子的 regime-conditioned IC + 脆弱性诊断 + 统计 PCA 载荷诊断（GUI market_state）。"""
     from alphaforge.core.state.regime import (
         daily_market_state,
         regime_conditioned_ic,
@@ -752,9 +889,20 @@ def _market_state(fm, single) -> dict:
         by_trend = regime_conditioned_ic(recs, state, "trend_regime")
         cond = {"factor": top, "by_vol_regime": by_vol, "by_trend_regime": by_trend}
         frag = {"vol_regime": regime_fragility(by_vol), "trend_regime": regime_fragility(by_trend)}
+    # 统计协方差方向(PCA)谱诊断：把每锚点 MP 信号数/有效股票数/q=N/T 透出供 GUI market_state 渲染。
+    # 合成数据上 risk_model 可能失败/不可用，_safe 降级为 {attached: False, ...}，不影响 state 主体。
+    pca_meta: dict = {"attached": False, "reason": "未提供 cfg"}
+    if cfg is not None:
+        out = _safe("market_state_pca", lambda: _attach_pc_columns(fm, cfg))
+        if isinstance(out, tuple) and len(out) == 3:
+            _fm2, pc_cols, pca_meta = out
+            pca_meta = {**pca_meta, "n_pc": len(pc_cols)}
+        elif _is_err(out):
+            pca_meta = {"attached": False, "error": out.get("error")}
     return {"daily_state": state.round(6).to_dict("records"),
             "regime_conditioned_ic": cond, "regime_fragility": frag,
-            "note": "仅 regime+tod 进入调权，其余作诊断。"}
+            "statistical_pca": pca_meta,
+            "note": "仅 regime+tod 进入调权，其余作诊断；统计 PCA 为数据驱动协动（非行业/市值，DATA_GAP）。"}
 
 
 def _benchmark_daily_returns(fm, benchmark, rep_buy, rep_sell, plan) -> pd.Series:
@@ -771,12 +919,17 @@ def _benchmark_daily_returns(fm, benchmark, rep_buy, rep_sell, plan) -> pd.Serie
 
 
 def _alpha_beta(fm, registry, cfg, top_fid, state, benchmark, rep_buy, rep_sell, plan, sell_postpone) -> dict:
-    """对 top 因子做 alpha/beta 归因（research 段，净收益）+ 容量曲线 + regime 脆弱性聚合。"""
+    """对 top 因子做 alpha/beta 归因（research 段，净收益）+ 容量曲线 + regime 脆弱性聚合。
+
+    归因前在 research 段挂真实滚动 beta（_sty_beta），使 alpha_beta_decompose 用真实 beta 暴露；
+    并给出 beta 中性化后的 IC 塌缩（ic_collapse）。risk_model 在合成数据上失败时经 _safe 降级，
+    归因仍以纯收益拟合写出，并在 beta_meta 标注降级原因（要求 6）。"""
     from alphaforge.core.backtest.attribution import alpha_beta_decompose
     from alphaforge.core.backtest.capacity import capacity_curve
     from alphaforge.core.backtest.portfolio import build_portfolio
+    from alphaforge.core.factors.normalize import neutralize
     from alphaforge.core.governance.protocol import physical_split
-    from alphaforge.core.governance.sealed import split_windows
+    from alphaforge.core.governance.sealed import evaluate_factor_ic, split_windows
 
     spec = registry.spec(top_fid) if top_fid in registry.ids() else None
     direction = spec.default_direction if spec else 1
@@ -792,6 +945,15 @@ def _alpha_beta(fm, registry, cfg, top_fid, state, benchmark, rep_buy, rep_sell,
 
     sdm = plan.sell_date_map if plan is not None else None
     smin = plan.sell_minute if plan is not None else None
+
+    # 在归因段挂真实滚动 beta（PIT），供 alpha_beta_decompose 用真实 beta 暴露 + 后续 beta 中性化 IC 塌缩。
+    # 丢弃可能继承的全样本 _sty_beta，统一按本段日期重算回填完整 meta；risk_model 失败则 _safe 降级。
+    seg_base = seg_base.drop(columns=["_sty_beta"], errors="ignore")
+    _ab = _safe("alpha_beta_attach_beta", lambda: _attach_beta_column(seg_base, cfg))
+    if isinstance(_ab, tuple) and len(_ab) == 2:
+        seg_base, beta_meta = _ab
+    else:
+        beta_meta = {"attached": False, "error": (_ab or {}).get("error") if isinstance(_ab, dict) else "beta 挂载降级"}
 
     port_attr = {"available": False, "reason": "research 段组合为空"}
     capacity = {"available": False, "reason": "无组合权重"}
@@ -813,6 +975,27 @@ def _alpha_beta(fm, registry, cfg, top_fid, state, benchmark, rep_buy, rep_sell,
                 max_participation=cfg.capacity.max_participation,
                 can_cross=bool(bp.get("cross_avoids_roundtrip", rep_buy == rep_sell))))
 
+    # beta 中性化后 IC 塌缩（factor 层描述性）：从 _rawz/_z 出发分别对 style / style+beta 中性化对比。
+    ic_collapse = {"available": False, "reason": "无 beta 列或基准因子列"}
+    base_raw = (top_fid + "_rawz") if (top_fid + "_rawz") in seg_base.columns else (col if col in seg_base.columns else None)
+    if beta_meta.get("attached") and base_raw and "_sty_beta" in seg_base.columns:
+        try:
+            style_cols = [c for c in ("_sty_lnamt", "_sty_lnvol") if c in seg_base.columns]
+            tmp = seg_base.copy()
+            tmp["__zs"] = neutralize(tmp, base_raw, style_cols) if style_cols else tmp[base_raw]
+            tmp["__zb"] = neutralize(tmp, base_raw, style_cols + ["_sty_beta"])
+            ic_style = evaluate_factor_ic(tmp, "__zs", rep_buy, rep_sell, sell_date_map=sdm, sell_minute=smin).get("rank_ic")
+            ic_beta = evaluate_factor_ic(tmp, "__zb", rep_buy, rep_sell, sell_date_map=sdm, sell_minute=smin).get("rank_ic")
+            ratio = (round(abs(ic_beta) / abs(ic_style), 3)
+                     if ic_style is not None and abs(ic_style) > 1e-9 and ic_beta is not None else None)
+            ic_collapse = {"available": True,
+                           "ic_style_neutralized": (round(float(ic_style), 5) if ic_style is not None else None),
+                           "ic_style_plus_beta_neutralized": (round(float(ic_beta), 5) if ic_beta is not None else None),
+                           "collapse_ratio": ratio, "beta_meta": beta_meta,
+                           "note": "beta 中性化后 |IC| 相对 style 中性化 |IC| 的比；偏低提示信号多来自市场暴露。"}
+        except Exception as e:  # noqa: BLE001
+            ic_collapse = {"available": False, "reason": f"beta 中性化 IC 失败：{e}"}
+
     frag = (state or {}).get("regime_fragility") if isinstance(state, dict) else {}
     pa_ok = bool(port_attr.get("available"))
     if pa_ok:
@@ -824,14 +1007,17 @@ def _alpha_beta(fm, registry, cfg, top_fid, state, benchmark, rep_buy, rep_sell,
         headline = "Alpha/Beta 归因：样本不足"
         verdict = port_attr.get("detail") or port_attr.get("reason") or "research 段样本不足，归因未下判定。"
         level = "info"
+    beta_note = "" if beta_meta.get("attached") else f" 注：beta 挂载降级（{beta_meta.get('error') or beta_meta.get('reason')}），归因以纯收益拟合。"
     return {
         "factor": top_fid,
         "portfolio_attribution": port_attr,
+        "ic_collapse": ic_collapse,
+        "beta_meta": beta_meta,
         "capacity": capacity,
         "regime_fragility": frag or {},
         "headline": headline, "verdict": verdict, "level": level,
         "note": ("归因在 research 段（封闭段已排除）用净收益拟合 beta；beta 仅相对单一基准、容量为假设冲击下的近似区间，"
-                 "均非真实行业/市值多因子风险模型（DATA_GAP）。"),
+                 "均非真实行业/市值多因子风险模型（DATA_GAP）。" + beta_note),
     }
 
 
@@ -885,6 +1071,168 @@ def _group_combo(fm, registry, cfg, rep_buy, rep_sell, counter, use_llm, ledger,
         search_mode=cfg.agent.search_mode, reward_mode=cfg.agent.reward_mode,
         mcts_c_puct=cfg.agent.mcts_c_puct, mcts_max_combo=cfg.agent.mcts_max_combo,
         ledger=ledger, gate=gate)
+
+
+def _agent_search(fm, registry, cfg, factor_ids, rep_buy, rep_sell, plan) -> dict:
+    """因子搜寻 Agent：在基因子上提议变体 → 预筛 → 评估 IC → 留优迭代 → 方向归一组合。
+
+    结算锚点（sell_date_map/sell_minute）经 FactorSearchAgent 注入，IC 评估走美股 T+0 口径
+    （要求 4，与单因子阶段一致）。移植自 mfa._agent_search。"""
+    from alphaforge.kernel.search.loop import FactorSearchAgent
+
+    sdm = plan.sell_date_map if plan is not None else None
+    smin = plan.sell_minute if plan is not None else None
+    base_cols = [fid + "_z" for fid in factor_ids if (fid + "_z") in fm.columns]
+    agent = FactorSearchAgent(cfg.agent, rep_buy, rep_sell, sell_date_map=sdm, sell_minute=smin)
+    return agent.search(fm, registry, base_cols, max_rounds=cfg.agent.max_rounds, mode="search")
+
+
+def _combo_source(combo) -> str:
+    """组合来源标签：MCTS（grpo_mcts，或 both 且胜者为 mcts）否则 GRPO。供交易动画/AB 实验统一标注。"""
+    if not isinstance(combo, dict):
+        return "GRPO"
+    cmp = combo.get("comparison")
+    if cmp and cmp.get("grpo") and cmp.get("grpo_mcts"):
+        return "MCTS" if cmp.get("winner") == "grpo_mcts" else "GRPO"
+    return "MCTS" if (combo.get("config", {}) or {}).get("search_mode") == "grpo_mcts" else "GRPO"
+
+
+def _combo_sources(combo) -> list[tuple[str, list[dict]]]:
+    """按来源拆分前沿组合：both 模式分别给出 (GRPO, 前沿) 与 (MCTS, 前沿)，单模式给出 (胜者, 前沿)。"""
+    if not isinstance(combo, dict):
+        return []
+    cmp = combo.get("comparison") or {}
+    if cmp.get("grpo") and cmp.get("grpo_mcts"):
+        out = []
+        for src, key in (("GRPO", "grpo"), ("MCTS", "grpo_mcts")):
+            front = (cmp.get(key) or {}).get("pareto_front") or []
+            if front:
+                out.append((src, front))
+        if out:
+            return out
+    return [(_combo_source(combo), combo.get("pareto_front") or [])]
+
+
+def _dedup_combos(sourced: list[tuple[str, list[dict]]], per_src: int) -> list[tuple[str, dict]]:
+    """跨来源去重，保留首次出现；每来源取前 per_src 个。去重键与引擎归档同口径
+    （因子集合 + 组合方式 + 方向 signs + 四舍五入系数 coeffs）。"""
+    seen: set = set()
+    flat: list[tuple[str, dict]] = []
+    for src, front in sourced:
+        taken = 0
+        for c in front:
+            if taken >= per_src:
+                break
+            if not c.get("factors"):
+                continue
+            key = (frozenset(c.get("factors") or []), c.get("op", "linear"),
+                   tuple(sorted((c.get("signs") or {}).items())),
+                   tuple(sorted((k, round(float(v), 2)) for k, v in (c.get("coeffs") or {}).items())))
+            if key in seen:
+                continue
+            seen.add(key)
+            flat.append((src, c))
+            taken += 1
+    return flat
+
+
+def _pick_combos(combo, per_src: int | None = None) -> list[tuple[str, dict]]:
+    """统一选取要展示/回测的组合：默认 both 模式 GRPO/MCTS 各取 top2、单模式胜者 top3，跨来源去重。"""
+    sourced = _combo_sources(combo)
+    if per_src is None:
+        per_src = 2 if len(sourced) > 1 else 3
+    return _dedup_combos(sourced, per_src)
+
+
+def _combo_coeffs_z(c: dict, columns) -> dict:
+    """把组合候选里以原始因子名为键的 coeffs 重建为 _z 后缀列名键（_compose 按列名查权重）。
+    与 group_search 打分/封闭段评估同口径；缺省系数 1.0，避免交易回放/实验等权漂移。"""
+    raw = c.get("coeffs") or {}
+    return {f + "_z": float(raw.get(f, 1.0)) for f in (c.get("factors") or []) if (f + "_z") in columns}
+
+
+def _trade_tapes(fm, registry, cfg, gated, ranking, combo, rep_buy, rep_sell, plan, sell_postpone) -> dict:
+    """多策略交易动画选择卡：单因子（过门控/最强，去重）+ GRPO/MCTS 组合（各来源 Pareto 前沿），
+    各还原逐日逐票 买入→持有→次日卖出 序列；美股 T+0 经 sell_date_map/sell_minute 注入（要求 4）。
+    移植自 mfa._trade_tapes，按 AlphaForge 结算口径与 _compose 接口适配。"""
+    from alphaforge.core.backtest.combos import capture_trade_tape
+    from alphaforge.kernel.search.group_search import _compose
+
+    name_map = dict(zip(fm["symbol"], fm["name"])) if "name" in fm.columns else {}
+    cost = cfg.cost.to_model()
+    sdm = plan.sell_date_map if plan is not None else None
+    smin = plan.sell_minute if plan is not None else None
+    tapes: list[dict] = []
+
+    # 单因子：展示全部过门控（有效）因子，不足时以 |IC| 最强补足；去重，上限 12。
+    single_ids = list(dict.fromkeys((gated or []) + [r["factor_id"] for r in (ranking or [])]))[:12]
+    for fid in single_ids:
+        if (fid + "_z") not in fm.columns or fid not in registry.ids():
+            continue
+        spec = registry.spec(fid)
+        try:
+            t = capture_trade_tape(fm, fid + "_z", rep_buy, rep_sell, 0.10, direction=spec.default_direction,
+                                   sell_postpone=sell_postpone, name_map=name_map, cost=cost,
+                                   sell_date_map=sdm, sell_minute=smin)
+        except Exception as e:  # noqa: BLE001
+            log.warning("单因子交易序列失败 %s：%s", fid, e)
+            continue
+        t.update({"factor_id": fid, "mechanism": spec.mechanism, "formula": spec.formula})
+        tapes.append({"id": f"single:{fid}", "label": f"{fid}（{spec.category}）",
+                      "kind": "single", "tape": t})
+
+    # 组合：展示找到的全部有效组合（每来源 Pareto 前沿 up to 10），各自标来源、跨来源去重。
+    for src, c in _pick_combos(combo, per_src=10):
+        cols = [f + "_z" for f in c.get("factors", []) if (f + "_z") in fm.columns]
+        if len(cols) < 2:
+            continue
+        signs = {f + "_z": (c.get("signs") or {}).get(f, registry.spec(f).default_direction)
+                 for f in c["factors"] if (f + "_z") in fm.columns and f in registry.ids()}
+        coeffs = _combo_coeffs_z(c, fm.columns)   # 与前沿表/实验/封闭段同口径按系数加权，避免回放等权漂移
+        ccol = "__combo_tape"
+        try:
+            fm[ccol] = _compose(fm, cols, signs, c.get("op", "linear"), coeffs)
+            t = capture_trade_tape(fm, ccol, rep_buy, rep_sell, 0.10, direction=1,
+                                   sell_postpone=sell_postpone, name_map=name_map, cost=cost,
+                                   sell_date_map=sdm, sell_minute=smin)
+        except Exception as e:  # noqa: BLE001
+            log.warning("组合交易序列失败 %s：%s", c.get("id"), e)
+            continue
+        t.update({"factor_id": "+".join(c["factors"]), "mechanism": f"{src} 组合 · {c.get('op', 'linear')}",
+                  "formula": " ⊕ ".join(c["factors"])})
+        tapes.append({"id": f"combo:{src}:{c.get('id')}",
+                      "label": "＋".join(c["factors"]) + f"（{src}·{c.get('op', 'linear')}）",
+                      "kind": "combo", "src": src, "tape": t})
+    if "__combo_tape" in fm.columns:
+        fm.drop(columns="__combo_tape", inplace=True)
+
+    primary = tapes[0] if tapes else None
+    bench = _safe("trade_tape_benchmark", lambda: _benchmark_series(fm, rep_buy, rep_sell, sdm, smin))
+    if _is_err(bench):
+        bench = []
+    return {
+        "tapes": tapes, "primary_id": (primary or {}).get("id"), "primary_label": (primary or {}).get("label"),
+        "benchmark": bench,
+        "caliber_version": cfg.caliber_version, "resolution": cfg.resolution,
+        "caveat": ("复权价计算收益；美股 T+0 当日卖出，卖出严格依赖买入成立。每个策略可在上方选择卡切换。"
+                   "交易动画为长仓回放，含全市场暴露；基准线=全池等权同口径收益，可据此区分因子超额与市场漂移。"
+                   "组合搜索优化的是横截面信号，与长仓绝对收益是两个口径。"),
+    }
+
+
+def _benchmark_series(fm, rep_buy, rep_sell, sell_date_map=None, sell_minute=None) -> list[dict]:
+    """全池等权 买点 → 卖点 的每日收益，作为交易动画长仓基准（区分因子超额与市场漂移）。
+    与各策略 tape 同一买卖时点、同一复权价口径与结算锚点（美股 T+0 当日映射）。"""
+    from alphaforge.core.settlement import next_day_map
+
+    buy = fm[fm["minute"].eq(rep_buy)][["trade_date", "symbol", "close_adj"]].rename(columns={"close_adj": "pb"})
+    sell = fm[fm["minute"].eq(sell_minute or rep_sell)][["trade_date", "symbol", "close_adj"]].rename(columns={"close_adj": "ps"})
+    sdm = sell_date_map or next_day_map(sorted(fm["trade_date"].unique()))
+    buy = buy.assign(sell_date=buy["trade_date"].map(sdm))
+    m = buy.merge(sell, left_on=["sell_date", "symbol"], right_on=["trade_date", "symbol"], suffixes=("", "_s"))
+    m["r"] = m["ps"] / m["pb"] - 1.0
+    daily = m.groupby("trade_date")["r"].mean()
+    return [{"trade_date": str(d), "ret": float(r)} for d, r in daily.items() if np.isfinite(r)]
 
 
 def _candidate_comparison(fm, registry, cfg, gated, combo, benchmark, rep_buy, rep_sell, plan, sell_postpone) -> dict:
@@ -997,11 +1345,14 @@ def _finalize_index(writer, run_id, cfg, start, end, meta, factor_ids, ranking, 
     """写 index.json（summary 摘要 + artifacts 清单）。"""
     _adv_overall = (advisor.get("overall") or {}) if isinstance(advisor, dict) else {}
     artifacts = ["manifest", "data_freshness", "data_quality", "factors", "single_factor",
-                 "significance", "portfolio", "market_state", "alpha_beta", "scorecard",
-                 "governance", "discovery", "factor_combo", "factor_export",
+                 "significance", "trade_tape", "portfolio", "market_state", "alpha_beta", "scorecard",
+                 "governance", "agent_search", "discovery", "factor_combo", "factor_export",
                  "candidate_comparison", "dossier_report", "advisor_review"]
     if with_sentiment:
         artifacts = artifacts[:3] + ["news_digest", "fear_greed"] + artifacts[3:]
+    if with_experiments:
+        artifacts = artifacts + ["experiments/exp1", "experiments/exp2", "experiments/exp3",
+                                 "experiments/exp4", "experiments/ablation"]
     summary = {
         "kind": "pipeline",
         "market_id": cfg.market.market_id,

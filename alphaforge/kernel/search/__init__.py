@@ -24,12 +24,15 @@ from alphaforge.kernel.search.group_search import (
     non_dominated_sort,
     run_group_search,
 )
+from alphaforge.kernel.search.loop import FactorSearchAgent
 from alphaforge.kernel.search.mcts import blended_value, run_mcts_round
 from alphaforge.kernel.search.prescreen import prescreen
 
 __all__ = [
     # 预筛
     "prescreen",
+    # 搜寻 Agent 主循环
+    "FactorSearchAgent",
     # 发现
     "DiscoveryConfig",
     "run_discovery",

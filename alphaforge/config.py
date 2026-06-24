@@ -37,6 +37,17 @@ PROJECT_ROOT = _project_root()
 DATA_HOME = _data_home()
 _DEFAULT_CONFIG = PROJECT_ROOT / "configs" / "default.toml"
 
+# GUI 模型下拉的可选模型（{id, label}）。供 /api/config 透传给前端模型选择器，
+# 与 GUI ApiConfig.models（Array<{id,label}>）契约一致。移植自 mfa.config.AVAILABLE_MODELS。
+AVAILABLE_MODELS = [
+    {"id": "claude-opus-4-8", "label": "Opus 4.8（最强）"},
+    {"id": "claude-opus-4-6", "label": "Opus 4.6"},
+    {"id": "claude-sonnet-4-6", "label": "Sonnet 4.6（快）"},
+    {"id": "claude-haiku-4-5", "label": "Haiku 4.5（最快）"},
+    {"id": "offline", "label": "Offline（离线确定性）"},
+]
+MODEL_IDS = [m["id"] for m in AVAILABLE_MODELS]
+
 
 @dataclass
 class DataConfig:
