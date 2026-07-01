@@ -44,6 +44,14 @@ def test_us_tradability_attach_flags_benign():
 def test_us_normalize_symbol():
     us = get_market("us_equity")
     assert us.normalize_symbol("aapl.us") == "AAPL"
+    assert us.normalize_symbol("AAPL:NASDAQ") == "AAPL"
+    assert us.normalize_symbol("ibm.n") == "IBM"
+    # 类别股 / SPAC 单位 / 权证的 "." 后缀是标的原生标识，必须保留。
+    assert us.normalize_symbol("brk.a") == "BRK.A"
+    assert us.normalize_symbol("BRK.B") == "BRK.B"
+    assert us.normalize_symbol("AAC.U") == "AAC.U"
+    assert us.normalize_symbol("achr.ws") == "ACHR.WS"
+    assert us.normalize_symbol("BAC.PR.A") == "BAC.PR.A"
 
 
 def test_cn_normalize_symbol():

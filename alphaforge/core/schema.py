@@ -78,18 +78,29 @@ def has_contract(panel) -> list[str]:
     return [c for c in STABLE_CONTRACT if c not in cols]
 
 
+# "." 后缀仅当命中此白名单才视为交易所后缀剥离（AAPL.US / AAPL.O / IBM.N / MSFT.OQ）。
+# 白名单之外的 "." 后缀是标的自身的一部分，必须保留：类别股（BRK.A / BF.B）、
+# SPAC 单位（AAC.U）、权证（ACHR.WS）、优先股（BAC.PR.A）等在 Polygon/massive 源中即为原生 ticker。
+_EXCHANGE_DOT_SUFFIXES = frozenset({"US", "O", "N", "OQ"})
+
+
 def default_normalize_symbol(raw: str) -> str:
     """默认符号归一（美股风格）：去空白、大写、去交易所后缀。
+
+    仅剥离两类后缀：``:`` 后缀（AAPL:NASDAQ）与白名单内的 ``.`` 后缀（AAPL.US / AAPL.O）。
+    其余 ``.`` 后缀（BRK.A、AAC.U、ACHR.WS 等类别股 / 单位 / 权证）为标的原生标识，保留不动，
+    否则会把 BRK.A 与 BRK.B 并成同一标的、把权证并进正股。
 
     A 股等需要不同规则的市场在各自 MarketSpec.normalize_symbol 覆盖（如 zfill(6)）。
     这是 ``zfill(6)`` 在 A 股代码中单点收敛后的市场无关默认实现。
     """
     s = str(raw).strip().upper()
-    # 去常见交易所后缀：AAPL.US / AAPL.O / AAPL:NASDAQ
-    for sep in (":", "."):
-        if sep in s:
-            head = s.split(sep)[0]
-            if head:
-                s = head
-                break
+    if ":" in s:
+        head = s.split(":", 1)[0]
+        if head:
+            s = head
+    if "." in s:
+        head, tail = s.rsplit(".", 1)
+        if head and tail in _EXCHANGE_DOT_SUFFIXES:
+            s = head
     return s
